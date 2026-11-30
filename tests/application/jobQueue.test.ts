@@ -66,7 +66,7 @@ describe('persistent job queue', () => {
     const processor = new ScriptedProcessor();
     processor.failures.set('down.md', 10);
     const cortex = await openCortex({ processor });
-    cortex.settings.update({ queue: { maxAttempts: 3 } });
+    await cortex.settings.update({ queue: { maxAttempts: 3 } });
     await cortex.roots.add(vault);
     await drain(cortex);
     const [failed] = cortex.jobs.list('failed', 5);
@@ -86,7 +86,7 @@ describe('persistent job queue', () => {
     const processor = new ScriptedProcessor();
     processor.delayMs = 15;
     const cortex = await openCortex({ processor });
-    cortex.settings.update({ queue: { concurrency: 3 } });
+    await cortex.settings.update({ queue: { concurrency: 3 } });
     cortex.queue.pause();
     await cortex.roots.add(vault);
     await new Promise((r) => setTimeout(r, 60));

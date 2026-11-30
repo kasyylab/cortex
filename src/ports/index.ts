@@ -33,10 +33,11 @@ export interface DocumentParser {
   parse(input: ParseInput): Promise<ParsedDocument>;
 }
 
+/** OS-backed secret encryption (async, matching Electron's non-blocking safeStorage API). */
 export interface SecretStore {
-  readonly available: boolean;
-  encrypt(plain: string): string;
-  decrypt(cipher: string): string;
+  isAvailable(): Promise<boolean>;
+  encrypt(plain: string): Promise<string>;
+  decrypt(cipher: string): Promise<string>;
 }
 
 export type WatchEventKind = 'add' | 'change' | 'unlink' | 'unlinkDir';

@@ -2,7 +2,8 @@ import path from 'node:path';
 import { countWords, linkKeyForFileName, normalizeKey, normalizeTag } from '../../domain/text';
 import type { Root } from '../../domain/types';
 import type { IngestResult } from '../../ports';
-import type { DocRecord, Store } from '../../adapters/sqlite/store';
+import type { DocRecord, PageSpan, Store } from '../../adapters/sqlite/store';
+import { joinPdfPages } from '../../domain/chunking/chunker';
 import { docIdForPath } from '../ids';
 import type { VectorStore } from '../index/vectorStore';
 import type { EventBus } from '../events';
@@ -59,8 +60,15 @@ export class IndexWriter {
       warnings: p.warnings,
       indexedAt: this.now(),
     };
+    let pages: PageSpan[] | null = null;
+    if (p.pages) {
+      const { offsets } = joinPdfPages(p.pages);
+      pages = p.pages.map((pg, i) => ({ pageNumber: pg.pageNumber, start: offsets[i] ?? 0, end: (offsets[i] ?? 0) + pg.text.length }));
+    }
     const { removedChunkIds } = this.store.replaceDocument({
       doc,
+      extractedText: p.fileType === 'pdf' || p.fileType === 'docx' ? p.text : null,
+      pages,
       chunks: result.chunks.map((c) => ({ ...c, embedding: signatureOk ? c.embedding : null })),
       tags: p.tags.map(normalizeTag).filter(Boolean),
       aliases: [...aliasSet].map(([key, alias]) => ({ key, alias })),

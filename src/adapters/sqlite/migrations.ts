@@ -114,4 +114,13 @@ CREATE TABLE messages (
 CREATE INDEX idx_messages_conv ON messages(conversation_id, created_at);
 `,
   },
+  {
+    version: 2,
+    // Extracted text for formats whose source is not plain text (PDF pages, DOCX → Markdown), so the
+    // Source Inspector can show exactly the text chunk offsets refer to.
+    sql: `
+ALTER TABLE documents ADD COLUMN extracted_text TEXT;
+ALTER TABLE documents ADD COLUMN pages_json TEXT;
+`,
+  },
 ];

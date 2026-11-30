@@ -7,19 +7,19 @@ import type { SecretStore } from '../../src/ports';
 
 /** Test-only reversible "encryption" so settings tests can verify masking and round-trips. */
 export class MemorySecretStore implements SecretStore {
-  readonly available: boolean;
+  constructor(private readonly available = true) {}
 
-  constructor(available = true) {
-    this.available = available;
+  isAvailable(): Promise<boolean> {
+    return Promise.resolve(this.available);
   }
 
-  encrypt(plain: string): string {
-    return `enc:${Buffer.from(plain, 'utf8').reverse().toString('base64')}`;
+  encrypt(plain: string): Promise<string> {
+    return Promise.resolve(`enc:${Buffer.from(plain, 'utf8').reverse().toString('base64')}`);
   }
 
-  decrypt(cipher: string): string {
-    if (!cipher.startsWith('enc:')) throw new Error('bad cipher');
-    return Buffer.from(cipher.slice(4), 'base64').reverse().toString('utf8');
+  decrypt(cipher: string): Promise<string> {
+    if (!cipher.startsWith('enc:')) return Promise.reject(new Error('bad cipher'));
+    return Promise.resolve(Buffer.from(cipher.slice(4), 'base64').reverse().toString('utf8'));
   }
 }
 

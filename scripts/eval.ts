@@ -34,13 +34,13 @@ if (!['mock', 'ollama', 'openai'].includes(provider)) {
 }
 
 /** The CLI keeps the API key in memory only, so the "cipher" is the key itself. */
-const envSecrets: SecretStore = { available: true, encrypt: (s) => s, decrypt: (s) => s };
+const envSecrets: SecretStore = { isAvailable: () => Promise.resolve(true), encrypt: (s) => Promise.resolve(s), decrypt: (s) => Promise.resolve(s) };
 
 const dataDir = mkdtempSync(path.join(tmpdir(), 'cortex-eval-'));
 const cortex = await Cortex.open({ dataDir, secretStore: envSecrets, logger: consoleLogger, watcherFactory: null });
 try {
   if (provider !== 'mock') {
-    cortex.settings.update({
+    await cortex.updateSettings({
       embedding: {
         provider,
         ...(values.model ? { embeddingModel: values.model } : {}),

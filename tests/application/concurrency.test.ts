@@ -24,7 +24,7 @@ describe('parallel ingestion with concurrent search', () => {
       dataDir,
       processor: new WorkerPoolProcessor(new URL('../../src/main/workers/ingestWorker.ts', import.meta.url), 4, silentLogger, { execArgv: ['--import', 'tsx'] }),
     });
-    cortex.settings.update({ queue: { concurrency: 4 } });
+    await cortex.settings.update({ queue: { concurrency: 4 } });
 
     // A second, independent connection (as another thread/process would have) reads continuously.
     const reader = new Database(path.join(dataDir, 'cortex.db'), { readOnly: true });

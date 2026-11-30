@@ -88,13 +88,26 @@ export interface SettingsChange {
 /** Persists settings in SQLite; API keys are encrypted with the injected SecretStore. */
 export class SettingsService {
   private cache: Settings | null = null;
+  /** Decrypted API keys, kept in memory only (never persisted or sent to the renderer). */
+  private readonly plainKeys: Record<'embedding' | 'llm', string | null> = { embedding: null, llm: null };
+  private secretsAvailable = false;
   shortcutError: string | null = null;
 
   constructor(
     private readonly store: Store,
     private readonly secrets: SecretStore,
-    private readonly secretBackend: string = secrets.available ? 'os' : 'unavailable',
+    private readonly secretBackend: string = 'os',
   ) {}
+
+  /** Checks secret storage and decrypts stored keys into memory. Undecryptable keys are dropped. */
+  async init(): Promise<void> {
+    this.secretsAvailable = await this.secrets.isAvailable().catch(() => false);
+    const s = this.get();
+    for (const k of ['embedding', 'llm'] as const) {
+      const cipher = s[k].apiKeyCipher;
+      this.plainKeys[k] = cipher ? await this.secrets.decrypt(cipher).catch(() => null) : null;
+    }
+  }
 
   get(): Settings {
     if (!this.cache) {
@@ -125,26 +138,28 @@ export class SettingsService {
     this.save({ ...this.get(), onboardingComplete: true });
   }
 
-  private applyProvider(current: ProviderSettings, patch: SettingsPatch['embedding']): ProviderSettings {
-    if (!patch) return current;
+  private async applyProvider(current: ProviderSettings, patch: SettingsPatch['embedding']): Promise<{ next: ProviderSettings; key: string | null | undefined }> {
+    if (!patch) return { next: current, key: undefined };
     const { apiKey, ...rest } = patch;
     const next = merge(current, rest);
-    if (apiKey !== undefined) {
-      if (apiKey === '') next.apiKeyCipher = null;
-      else {
-        if (!this.secrets.available) throw new CortexError('SECRET_STORAGE_UNAVAILABLE', 'OS secure storage is unavailable, so the API key cannot be stored safely.');
-        next.apiKeyCipher = this.secrets.encrypt(apiKey);
-      }
+    if (apiKey === undefined) return { next, key: undefined };
+    if (apiKey === '') {
+      next.apiKeyCipher = null;
+      return { next, key: null };
     }
-    return next;
+    if (!this.secretsAvailable) throw new CortexError('SECRET_STORAGE_UNAVAILABLE', 'OS secure storage is unavailable, so the API key cannot be stored safely.');
+    next.apiKeyCipher = await this.secrets.encrypt(apiKey);
+    return { next, key: apiKey };
   }
 
-  update(patch: SettingsPatch): SettingsChange {
+  async update(patch: SettingsPatch): Promise<SettingsChange> {
     const prev = this.get();
+    const embedding = await this.applyProvider(prev.embedding, patch.embedding);
+    const llm = await this.applyProvider(prev.llm, patch.llm);
     const next: Settings = {
       ...prev,
-      embedding: this.applyProvider(prev.embedding, patch.embedding),
-      llm: this.applyProvider(prev.llm, patch.llm),
+      embedding: embedding.next,
+      llm: llm.next,
       chunking: merge(prev.chunking, patch.chunking),
       rrf: merge(prev.rrf, patch.rrf),
       search: merge(prev.search, patch.search),
@@ -159,6 +174,8 @@ export class SettingsService {
       throw new CortexError('VALIDATION', 'Code overlap must be smaller than the code chunk size.');
     }
     this.save(next);
+    if (embedding.key !== undefined) this.plainKeys.embedding = embedding.key;
+    if (llm.key !== undefined) this.plainKeys.llm = llm.key;
     const embSig = (s: Settings): string => JSON.stringify([s.embedding.provider, s.embedding.provider === 'ollama' ? s.embedding.ollamaBaseUrl : s.embedding.provider === 'openai' ? s.embedding.openaiBaseUrl : '', s.embedding.provider === 'mock' ? '' : s.embedding.embeddingModel]);
     const chunkSig = (s: Settings): string => JSON.stringify(s.chunking);
     return {
@@ -169,22 +186,13 @@ export class SettingsService {
     };
   }
 
-  private decrypt(cipher: string | null): string | null {
-    if (!cipher) return null;
-    try {
-      return this.secrets.decrypt(cipher);
-    } catch {
-      return null;
-    }
-  }
-
   embeddingConfig(): EmbeddingProviderConfig {
     const e = this.get().embedding;
     return {
       provider: e.provider,
       baseUrl: e.provider === 'ollama' ? e.ollamaBaseUrl : e.openaiBaseUrl,
       model: e.embeddingModel,
-      apiKey: e.provider === 'openai' ? this.decrypt(e.apiKeyCipher) : null,
+      apiKey: e.provider === 'openai' ? this.plainKeys.embedding : null,
       dimensions: null,
     };
   }
@@ -195,15 +203,14 @@ export class SettingsService {
       provider: l.provider,
       baseUrl: l.provider === 'ollama' ? l.ollamaBaseUrl : l.openaiBaseUrl,
       model: l.chatModel,
-      apiKey: l.provider === 'openai' ? this.decrypt(l.apiKeyCipher) : null,
+      apiKey: l.provider === 'openai' ? this.plainKeys.llm : null,
       mockTokenDelayMs,
     };
   }
 
   toPublic(): PublicSettings {
     const s = this.get();
-    const pub = (p: ProviderSettings): PublicSettings['llm'] => {
-      const key = this.decrypt(p.apiKeyCipher);
+    const pub = (p: ProviderSettings, key: string | null): PublicSettings['llm'] => {
       return {
         provider: p.provider,
         ollamaBaseUrl: p.ollamaBaseUrl,
@@ -215,8 +222,8 @@ export class SettingsService {
       };
     };
     return {
-      embedding: pub(s.embedding),
-      llm: pub(s.llm),
+      embedding: pub(s.embedding, this.plainKeys.embedding),
+      llm: pub(s.llm, this.plainKeys.llm),
       chunking: { ...s.chunking },
       rrf: { ...s.rrf },
       search: { ...s.search },
@@ -227,7 +234,7 @@ export class SettingsService {
       shortcutError: this.shortcutError,
       theme: s.theme,
       closeToTray: s.closeToTray,
-      secretStorage: { available: this.secrets.available, backend: this.secretBackend },
+      secretStorage: { available: this.secretsAvailable, backend: this.secretsAvailable ? this.secretBackend : 'unavailable' },
     };
   }
 }

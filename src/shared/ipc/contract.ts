@@ -70,6 +70,7 @@ export const ipcContract = {
   'docs.openExternal': { request: byId, response: z.void() },
   'docs.importPaths': { request: z.object({ paths: z.array(filePath).min(1).max(200) }).strict(), response: importResultSchema },
   'docs.pickAndImport': { request: none, response: importResultSchema },
+  'docs.resolveLink': { request: z.object({ target: z.string().min(1).max(500) }).strict(), response: docSummarySchema.nullable() },
 
   'chunks.get': { request: byId, response: chunkDetailSchema },
 

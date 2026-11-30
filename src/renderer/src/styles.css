@@ -1,0 +1,161 @@
+@import 'tailwindcss';
+@import 'katex/dist/katex.min.css';
+@import 'highlight.js/styles/github.css' layer(base);
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-brand-50: #eef4ff;
+  --color-brand-100: #dbe7ff;
+  --color-brand-400: #6d8eff;
+  --color-brand-500: #4f6bff;
+  --color-brand-600: #3a4fe6;
+  --color-brand-700: #2f3fba;
+  --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, 'Noto Sans', sans-serif;
+  --font-mono: 'Cascadia Code', 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  @apply bg-white text-slate-900 antialiased dark:bg-[#0b0f17] dark:text-slate-100;
+  font-family: var(--font-sans);
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable='true'],
+.selectable,
+.prose-cortex {
+  user-select: text;
+}
+
+.btn {
+  @apply inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700;
+}
+.btn-primary {
+  @apply border-brand-600 bg-brand-600 text-white hover:bg-brand-700 dark:border-brand-500 dark:bg-brand-600 dark:text-white dark:hover:bg-brand-500;
+}
+.btn-ghost {
+  @apply border-transparent bg-transparent shadow-none hover:bg-slate-100 dark:bg-transparent dark:hover:bg-slate-800;
+}
+.btn-danger {
+  @apply border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950;
+}
+.input {
+  @apply w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100;
+}
+.card {
+  @apply rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/60;
+}
+.label {
+  @apply mb-1 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400;
+}
+.chip {
+  @apply inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300;
+}
+mark,
+.hit {
+  @apply rounded-sm bg-amber-200 px-0.5 text-slate-900 dark:bg-amber-500/40 dark:text-amber-50;
+}
+
+/* Markdown preview */
+.prose-cortex {
+  @apply max-w-none text-[15px] leading-7 text-slate-800 dark:text-slate-200;
+}
+.prose-cortex h1 {
+  @apply mt-2 mb-4 text-2xl font-bold;
+}
+.prose-cortex h2 {
+  @apply mt-6 mb-3 text-xl font-semibold;
+}
+.prose-cortex h3 {
+  @apply mt-5 mb-2 text-lg font-semibold;
+}
+.prose-cortex p {
+  @apply my-3;
+}
+.prose-cortex ul {
+  @apply my-3 list-disc pl-6;
+}
+.prose-cortex ol {
+  @apply my-3 list-decimal pl-6;
+}
+.prose-cortex blockquote {
+  @apply my-4 border-l-4 border-slate-300 pl-4 text-slate-600 italic dark:border-slate-600 dark:text-slate-400;
+}
+.prose-cortex a {
+  @apply text-brand-600 underline decoration-brand-400/50 underline-offset-2 hover:decoration-brand-600 dark:text-brand-400;
+}
+.prose-cortex code:not(pre code) {
+  @apply rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.85em] dark:bg-slate-800;
+}
+.prose-cortex pre {
+  @apply my-4 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-3 font-mono text-[13px] leading-6 dark:border-slate-800 dark:bg-slate-900;
+}
+.prose-cortex table {
+  @apply my-4 w-full border-collapse text-sm;
+}
+.prose-cortex th,
+.prose-cortex td {
+  @apply border border-slate-200 px-3 py-1.5 text-left dark:border-slate-700;
+}
+.prose-cortex th {
+  @apply bg-slate-50 dark:bg-slate-800;
+}
+.dark .hljs {
+  color: #c9d1d9;
+  background: transparent;
+}
+.dark .hljs-keyword,
+.dark .hljs-built_in {
+  color: #ff7b72;
+}
+.dark .hljs-string {
+  color: #a5d6ff;
+}
+.dark .hljs-title,
+.dark .hljs-function {
+  color: #d2a8ff;
+}
+.dark .hljs-comment {
+  color: #8b949e;
+}
+.dark .hljs-number,
+.dark .hljs-literal {
+  color: #79c0ff;
+}
+
+/* CodeMirror */
+.cm-editor {
+  height: 100%;
+  font-size: 14px;
+}
+.cm-editor.cm-focused {
+  outline: none;
+}
+.cm-scroller {
+  font-family: var(--font-mono);
+  line-height: 1.6;
+}
+.cm-chunk-highlight {
+  background: rgb(253 230 138 / 0.55);
+}
+.dark .cm-chunk-highlight {
+  background: rgb(245 158 11 / 0.25);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  @apply rounded-full bg-slate-300 dark:bg-slate-700;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}

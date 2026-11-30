@@ -45,7 +45,7 @@ describe('settings and secrets', () => {
     expect(cortex.store.getMeta('embedding_signature')).toBe(cortex.embeddingSignature());
 
     // Switching to an unreachable Ollama: vectors are cleared, jobs retry then fail, lexical search keeps working.
-    cortex.settings.update({ queue: { maxAttempts: 1 } });
+    await cortex.settings.update({ queue: { maxAttempts: 1 } });
     await cortex.updateSettings({ embedding: { provider: 'ollama', ollamaBaseUrl: 'http://127.0.0.1:1' } });
     expect(cortex.vectors.size).toBe(0);
     await drain(cortex);

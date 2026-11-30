@@ -45,8 +45,17 @@ export interface ChunkWrite extends Omit<ChunkRecord, 'seq' | 'docId'> {
   embedding: Float32Array | null;
 }
 
+export interface PageSpan {
+  pageNumber: number;
+  start: number;
+  end: number;
+}
+
 export interface ReplaceDocumentInput {
   doc: DocRecord;
+  /** Text chunk offsets refer to, stored for non-text formats (PDF, DOCX). */
+  extractedText: string | null;
+  pages: PageSpan[] | null;
   chunks: ChunkWrite[];
   tags: string[];
   aliases: { key: string; alias: string }[];
@@ -306,6 +315,7 @@ export class Store {
         );
         this.db.run('INSERT INTO chunks_fts(rowid, title, heading, body) VALUES (?, ?, ?, ?)', [lastInsertRowid, d.title, c.headingPath, c.text]);
       }
+      this.db.run('UPDATE documents SET extracted_text = ?, pages_json = ? WHERE id = ?', [input.extractedText, input.pages ? JSON.stringify(input.pages) : null, d.id]);
       for (const tag of new Set(input.tags)) this.db.run('INSERT OR IGNORE INTO doc_tags(doc_id, tag) VALUES (?, ?)', [d.id, tag]);
       for (const a of input.aliases) this.db.run('INSERT OR IGNORE INTO doc_aliases(doc_id, alias_key, alias) VALUES (?, ?, ?)', [d.id, a.key, a.alias]);
       for (const l of input.links) {
@@ -313,6 +323,12 @@ export class Store {
       }
       return { removedChunkIds };
     });
+  }
+
+  extracted(id: string): { text: string | null; pages: PageSpan[] | null } {
+    const r = this.db.get('SELECT extracted_text, pages_json FROM documents WHERE id = ?', [id]);
+    if (!r) return { text: null, pages: null };
+    return { text: r['extracted_text'] === null ? null : asString(r['extracted_text']), pages: r['pages_json'] === null ? null : parseJson<PageSpan[] | null>(r['pages_json'], null) };
   }
 
   /** Updates size/mtime of an unchanged document (same content hash). */

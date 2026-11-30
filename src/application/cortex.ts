@@ -5,8 +5,11 @@ import { createEmbedder, createLlm } from '../adapters/providers/factory';
 import { detectOllama } from '../adapters/providers/ollama';
 import { ChatRepo } from '../adapters/sqlite/chatRepo';
 import { errorMessage } from '../domain/errors';
-import type { OllamaDetection, ProviderTestResult, PublicSettings, SettingsPatch } from '../shared/schemas';
+import type { JobRecord } from '../adapters/sqlite/jobsRepo';
+import type { IndexStatus, JobDto, OllamaDetection, ProviderTestResult, PublicSettings, SettingsPatch } from '../shared/schemas';
+import type { SafeFetchOptions } from '../adapters/web/safeFetch';
 import { ChatService } from './chat/chatService';
+import { DocumentsService } from './documents/documentsService';
 import { GraphService } from './graph/graphService';
 import { Database } from '../adapters/sqlite/database';
 import { JobsRepo } from '../adapters/sqlite/jobsRepo';
@@ -35,6 +38,8 @@ export interface CortexOptions {
   watcherFactory?: ((onEvent: (e: WatchEvent) => void, supports: (ext: string) => boolean) => FileWatcher) | null;
   queue?: Partial<Pick<QueueConfig, 'backoffBaseMs' | 'backoffMaxMs'>>;
   mockTokenDelayMs?: number;
+  /** Overrides for the web clipper's SSRF-safe fetch (tests point it at a local server). */
+  fetchOptions?: SafeFetchOptions;
   now?: () => number;
 }
 
@@ -114,7 +119,30 @@ export class Cortex {
       now: options.now,
     });
     this.graph = new GraphService(this.store, () => this.settings.get().graph);
+    this.docs = new DocumentsService({
+      store: this.store,
+      guard: this.guard,
+      roots: this.roots,
+      writer: this.writer,
+      processor: this.processor,
+      parsers: defaultParsers,
+      events: this.events,
+      buildRequest: (filePath, root, force) => ({
+        path: filePath,
+        rootPath: root.path,
+        knownHash: null,
+        force,
+        chunking: this.settings.get().chunking,
+        embedding: this.settings.embeddingConfig(),
+      }),
+      inboxDir: this.inboxDir,
+      dataDir: options.dataDir,
+      fetchOptions: options.fetchOptions,
+      now: options.now,
+    });
   }
+
+  readonly docs: DocumentsService;
 
   readonly chat: ChatService;
   readonly graph: GraphService;
@@ -144,6 +172,7 @@ export class Cortex {
   }
 
   private async init(): Promise<void> {
+    await this.settings.init();
     const signature = this.embeddingSignature();
     const stored = this.store.getMeta('embedding_signature');
     this.vectors.load();
@@ -167,9 +196,45 @@ export class Cortex {
     return this.roots.rebuildAll();
   }
 
+  indexStatus(): IndexStatus {
+    const toDto = (j: JobRecord): JobDto => ({
+      id: j.id,
+      kind: j.kind,
+      path: j.path,
+      rootId: j.rootId,
+      status: j.status,
+      attempts: j.attempts,
+      maxAttempts: j.maxAttempts,
+      nextRunAt: j.nextRunAt,
+      lastError: j.lastError,
+      updatedAt: j.updatedAt,
+    });
+    const m = this.store.metrics();
+    return {
+      paused: this.queue.paused,
+      counts: this.jobs.counts(),
+      running: this.jobs.list('running', 50).map(toDto),
+      failed: this.jobs.list('failed', 500).map(toDto),
+      recent: this.jobs.recent(30).map(toDto),
+      metrics: {
+        ...m,
+        vectors: this.vectors.size,
+        vectorDimensions: this.vectors.dimensions,
+        mismatchedVectors: this.vectors.mismatched,
+        embeddingSignature: this.store.getMeta('embedding_signature'),
+      },
+      watcher: { roots: this.store.listRoots().length, active: this.watcher !== null },
+    };
+  }
+
+  /** Re-indexes every file (force), keeping the current embedding configuration. */
+  async rebuild(): Promise<number> {
+    return this.roots.rebuildAll();
+  }
+
   /** Applies a settings patch; embedding/chunking changes trigger a full re-index. */
   async updateSettings(patch: SettingsPatch): Promise<PublicSettings> {
-    const change = this.settings.update(patch);
+    const change = await this.settings.update(patch);
     if (change.rebuildRequired) await this.resetEmbeddings();
     const pub = this.settings.toPublic();
     this.events.emit('settings.changed', pub);
