@@ -219,6 +219,11 @@ unwraps into a resolved value or a thrown `CortexError`.
 | `docs.pickAndImport` | – | `ImportResult` (native multi-file picker) |
 | `docs.resolveLink` | `{target}` | `DocSummary \| null` |
 | `capture.quick` | `{text, title?}` | `DocSummary` (Inbox note) |
+| `docs.trash` | `{id}` | void (OS Recycle Bin via `shell.trashItem`; `<dataDir>/Trash` without one) |
+| `docs.rename` | `{id, newName, updateLinks}` | `{doc, updatedFiles, updatedLinks, linksSkipped}` |
+| `chat.regenerate` | `{messageId, strict}` | `{streamId, assistantMessageId}` |
+| `chat.saveAsNote` | `{messageId}` | `DocSummary` |
+| `clipboard.writeText` | `{text}` | void (the sandboxed renderer has no clipboard permission) |
 | `chunks.get` | `{id}` | chunk + doc + neighbours for the inspector |
 | `search.query` | `{query, mode, filters, limit, weights?}` | `SearchResponse` |
 | `chat.list` / `chat.get` / `chat.create` / `chat.delete` / `chat.setScope` | … | conversations |

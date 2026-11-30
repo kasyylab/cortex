@@ -4,7 +4,7 @@ import type { Cortex } from '../../src/application/cortex';
 import { INSUFFICIENT_EVIDENCE, extractCitations } from '../../src/domain/chat/rag';
 import type { LlmClient } from '../../src/ports';
 import type { ChatStreamEvent, MessageDto } from '../../src/shared/schemas';
-import { cleanupTemps, drain, openCortex, tempDir } from '../helpers/env';
+import { cleanupTemps, drain, openCortex, tempDir, writeFiles } from '../helpers/env';
 
 const SAMPLE = path.resolve(import.meta.dirname, '../../sample_vault');
 
@@ -184,5 +184,76 @@ describe('citation extraction', () => {
   it('handles grouped citations, punctuation, and out-of-range numbers', () => {
     expect(extractCitations('A [1][2]. B [1, 3]. C [0] [7].', 3)).toEqual({ content: 'A [1][2]. B [1][3]. C.', used: [1, 2, 3], invalid: [0, 7] });
     expect(extractCitations('No citations here.', 0)).toEqual({ content: 'No citations here.', used: [], invalid: [] });
+  });
+});
+
+describe('chat retrieval diversity and answer actions', () => {
+  it('caps chunks per document so one long document cannot crowd out other notes', async () => {
+    const vault = tempDir('vault-');
+    const sections = Array.from({ length: 12 }, (_, i) => `## Part ${i}\n\nThe flux capacitor calibration step ${i} requires careful flux capacitor alignment.`).join('\n\n');
+    writeFiles(vault, {
+      'manual.md': `# Manual\n\n${sections}`,
+      ...Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`note-${i}.md`, `# Note ${i}\n\nOur flux capacitor needed calibration again (log ${i}).`])),
+    });
+    const cortex = await openCortex();
+    await cortex.roots.add(vault);
+    await drain(cortex);
+    const perDoc = (m: MessageDto): Map<string, number> => {
+      const counts = new Map<string, number>();
+      for (const c of m.trace?.chunks ?? []) counts.set(c.title, (counts.get(c.title) ?? 0) + 1);
+      return counts;
+    };
+    const conv = cortex.chat.create({});
+    const capped = (await ask(cortex, conv.id, 'flux capacitor calibration alignment')).message;
+    expect(capped.trace?.chunks).toHaveLength(6);
+    expect(perDoc(capped).get('manual')).toBe(2);
+    // 6 slots: 2 from the long manual, the other 4 from distinct short notes.
+    expect(perDoc(capped).size).toBe(5);
+    expect([...perDoc(capped).values()].filter((n) => n === 1)).toHaveLength(4);
+
+    await cortex.updateSettings({ chat: { maxChunksPerDoc: 6 } });
+    const loose = (await ask(cortex, cortex.chat.create({}).id, 'flux capacitor calibration alignment')).message;
+    expect(perDoc(loose).get('manual')).toBeGreaterThan(2);
+    await cortex.close();
+  });
+
+  it('regenerates only the latest answer, replacing it in the conversation', async () => {
+    const cortex = await withSample();
+    const conv = cortex.chat.create({});
+    const first = (await ask(cortex, conv.id, 'What is the forgetting curve?')).message;
+    const second = (await ask(cortex, conv.id, 'How does spaced repetition schedule reviews?')).message;
+    expect(() => cortex.chat.regenerate({ messageId: first.id, strict: true })).toThrow(expect.objectContaining({ code: 'VALIDATION' }) as Error);
+    const events: ChatStreamEvent[] = [];
+    const off = cortex.events.on('chat.stream', (e) => events.push(e));
+    const { assistantMessageId } = cortex.chat.regenerate({ messageId: second.id, strict: true });
+    await cortex.chat.idle();
+    off();
+    const messages = cortex.chat.get(conv.id).messages;
+    expect(messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect(messages.some((m) => m.id === second.id)).toBe(false);
+    const regenerated = messages[3];
+    expect(regenerated?.id).toBe(assistantMessageId);
+    expect(regenerated?.status).toBe('complete');
+    expect(regenerated?.trace?.question).toBe('How does spaced repetition schedule reviews?');
+    expect(events.at(-1)).toMatchObject({ type: 'done', messageId: assistantMessageId });
+    expect(() => cortex.chat.regenerate({ messageId: messages[2]?.id ?? '', strict: true })).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }) as Error);
+    await cortex.close();
+  });
+
+  it('saves an answer as an Inbox note whose citations become resolvable [[wikilinks]]', async () => {
+    const cortex = await withSample();
+    const conv = cortex.chat.create({});
+    const { message } = await ask(cortex, conv.id, 'How does reciprocal rank fusion combine rankings?');
+    expect(message.citations.length).toBeGreaterThan(0);
+    const note = await cortex.saveAnswerAsNote(message.id);
+    expect(note.title).toBe('How does reciprocal rank fusion combine rankings');
+    expect(note.tags).toEqual(['chat-answer']);
+    const text = (await cortex.docs.get(note.id)).content;
+    expect(text).not.toMatch(/\[\d+\]/);
+    expect(text).toContain('## Sources');
+    for (const c of message.citations) {
+      expect(cortex.graph.backlinks(c.docId).map((b) => b.docId), `[[link]] to ${c.title}`).toContain(note.id);
+    }
+    await cortex.close();
   });
 });

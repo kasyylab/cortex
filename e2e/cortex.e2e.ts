@@ -72,6 +72,11 @@ test('sample vault → hybrid search → note → grounded chat → citation →
   await expect(page.getByTestId('note-preview').locator('.katex').first()).toBeVisible();
   await expect(page.getByTestId('backlinks')).toContainText('Spaced Repetition');
 
+  // 3b. A frontmatter-only tag chip opens Search with the tag filter (inline search would miss it).
+  await page.getByTestId('tag-chip').filter({ hasText: '#psychology' }).click();
+  await expect(page.getByLabel('Tag filter')).toHaveValue('psychology');
+  await expect(page.getByTestId('tagged-notes')).toContainText('Forgetting Curve');
+
   // 4. Grounded RAG chat with streaming and citations.
   await page.getByTestId('nav-chat').click();
   await page.getByTestId('new-chat').click();
@@ -94,9 +99,44 @@ test('sample vault → hybrid search → note → grounded chat → citation →
   await expect(page.getByTestId('graph-canvas')).toBeVisible();
   await expect(page.getByTestId('graph-counts')).toContainText('22 notes');
 
-  // 7. Command palette jumps to a note.
+  // 7. Local images render through the PathGuard-checked cortex-asset:// protocol.
+  await page.getByTestId('nav-notes').click();
+  await page.getByTestId('notes-list').getByText('Welcome to the Cortex Sample Vault').click();
+  const logo = page.getByTestId('note-preview').getByTestId('local-image');
+  await expect(logo).toHaveAttribute('src', /^cortex-asset:\/\/doc\//);
+  await expect.poll(() => logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+
+  // 8. Command palette jumps to a note.
   await page.keyboard.press('Control+K');
   await page.getByLabel('Command palette input').fill('pomodoro');
   await expect(page.getByRole('option', { name: /Pomodoro Technique/ }).first()).toBeVisible();
   await page.keyboard.press('Escape');
+});
+
+test.describe('closing the main window with close-to-tray off', () => {
+  test('quits the app even though the hidden spotlight window exists (bug 1)', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'cortex-e2e-quit-'));
+    const quitApp = await electron.launch({
+      ...(EXECUTABLE ? { executablePath: EXECUTABLE, args: EXTRA_ARGS } : { args: [path.join(ROOT, 'out/main/index.js'), ...EXTRA_ARGS] }),
+      cwd: ROOT,
+      env: { ...process.env, CORTEX_USER_DATA: dir, NODE_ENV: 'production' },
+    });
+    try {
+      const win = await mainWindow(quitApp);
+      await win.waitForLoadState('domcontentloaded');
+      await win.evaluate(() => window.cortexApi.invoke('settings.update', { closeToTray: false }));
+      expect(await quitApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(2);
+      const exited = new Promise<number | null>((resolve) => quitApp.process().once('exit', (code) => resolve(code)));
+      await quitApp.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()
+          .find((w) => !w.webContents.getURL().includes('spotlight'))
+          ?.close();
+      });
+      const code = await Promise.race([exited, new Promise<'timeout'>((r) => setTimeout(() => r('timeout'), 20_000))]);
+      expect(code).not.toBe('timeout');
+    } finally {
+      if (quitApp.process().exitCode === null) await quitApp.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

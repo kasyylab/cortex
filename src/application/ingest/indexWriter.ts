@@ -16,6 +16,8 @@ export class IndexWriter {
   constructor(
     private readonly store: Store,
     private readonly vectors: VectorStore,
+    /** Document-level vectors (related notes, graph); kept in sync incrementally. */
+    private readonly docVectors: VectorStore,
     private readonly events: EventBus,
     private readonly currentSignature: () => string,
     private readonly now: () => number = Date.now,
@@ -77,6 +79,8 @@ export class IndexWriter {
     });
     this.vectors.remove(removedChunkIds);
     if (signatureOk) for (const c of result.chunks) if (c.embedding) this.vectors.upsert(c.id, c.embedding);
+    if (signatureOk && result.docEmbedding) this.docVectors.upsert(id, result.docEmbedding);
+    else this.docVectors.remove([id]);
     this.events.emit('docs.changed', { docIds: [id], removed: [] });
     return 'indexed';
   }
@@ -86,13 +90,15 @@ export class IndexWriter {
     if (!doc) return false;
     const { removedChunkIds } = this.store.removeDocument(doc.id);
     this.vectors.remove(removedChunkIds);
+    this.docVectors.remove([doc.id]);
     this.events.emit('docs.changed', { docIds: [], removed: [doc.id] });
     return true;
   }
 
-  /** Drops vectors of chunks already deleted in SQLite (root removal cascades). */
-  forgetChunks(chunkIds: readonly string[]): void {
+  /** Drops in-memory vectors of rows already deleted in SQLite (root removal cascades). */
+  forget(chunkIds: readonly string[], docIds: readonly string[]): void {
     this.vectors.remove(chunkIds);
+    this.docVectors.remove(docIds);
   }
 
   /** Removes every indexed document under a deleted directory. */
@@ -101,6 +107,7 @@ export class IndexWriter {
     for (const id of ids) {
       const { removedChunkIds } = this.store.removeDocument(id);
       this.vectors.remove(removedChunkIds);
+      this.docVectors.remove([id]);
     }
     if (ids.length) this.events.emit('docs.changed', { docIds: [], removed: ids });
     return ids.length;

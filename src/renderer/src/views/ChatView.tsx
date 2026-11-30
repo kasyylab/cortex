@@ -1,4 +1,5 @@
-import { Bot, MessageSquarePlus, Send, ShieldCheck, Square, Trash2, User } from 'lucide-react';
+import { Bot, Copy, FilePlus2, MessageSquarePlus, RefreshCw, Send, ShieldCheck, Square, Trash2, User } from 'lucide-react';
+import { answerToMarkdown } from '../../../domain/chat/rag';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChatScope, ChatStreamEvent, ConversationDetail, MessageDto } from '../../../shared/schemas';
 import { Empty, ErrorNote, Spinner } from '../components/common';
@@ -166,6 +167,42 @@ function Conversation({ id, autoSend, onChanged }: { id: string; autoSend: strin
     [conv, streamId, strict, toast, applyEvent],
   );
 
+  /** Replaces the latest answer with a freshly generated one. */
+  const regenerate = useCallback(
+    (messageId: string) => {
+      if (streamId || awaitingSend.current || !conv) return;
+      awaitingSend.current = true;
+      buffered.current = [];
+      invoke('chat.regenerate', { messageId, strict })
+        .then((r) => {
+          const assistant: MessageDto = { id: r.assistantMessageId, conversationId: conv.id, role: 'assistant', content: '', status: 'streaming', citations: [], trace: null, createdAt: Date.now() };
+          setConv((c) => (c ? { ...c, messages: [...c.messages.filter((m) => m.id !== messageId), assistant] } : c));
+          activeStream.current = r.streamId;
+          setStreamId(r.streamId);
+          const early = buffered.current.filter((e) => e.streamId === r.streamId);
+          buffered.current = [];
+          for (const e of early) applyEvent(e);
+        })
+        .catch((e: unknown) => toast('error', errorText(e)))
+        .finally(() => {
+          awaitingSend.current = false;
+        });
+    },
+    [conv, streamId, strict, toast, applyEvent],
+  );
+
+  const copyAnswer = (m: MessageDto): void => {
+    invoke('clipboard.writeText', { text: answerToMarkdown(m.content, m.citations) })
+      .then(() => toast('success', 'Answer copied as Markdown'))
+      .catch((e: unknown) => toast('error', errorText(e)));
+  };
+
+  const saveAsNote = (m: MessageDto): void => {
+    invoke('chat.saveAsNote', { messageId: m.id })
+      .then((doc) => toast('success', `Saved “${doc.title}” to your Inbox`))
+      .catch((e: unknown) => toast('error', errorText(e)));
+  };
+
   useEffect(() => {
     if (autoSend && conv && !autoSent.current && conv.messages.length === 0) {
       autoSent.current = true;
@@ -243,6 +280,21 @@ function Conversation({ id, autoSend, onChanged }: { id: string; autoSend: strin
                               {c.pageStart !== null ? ` · p.${c.pageStart}` : ''}
                             </button>
                           ))}
+                        </div>
+                      )}
+                      {m.status !== 'streaming' && m.content && (
+                        <div className="mt-2 flex gap-1" data-testid="message-actions">
+                          <button type="button" className="btn btn-ghost px-1.5 py-1 text-xs" onClick={() => copyAnswer(m)} title="Copy answer and sources as Markdown">
+                            <Copy size={13} /> Copy
+                          </button>
+                          {m.id === conv.messages[conv.messages.length - 1]?.id && (
+                            <button type="button" className="btn btn-ghost px-1.5 py-1 text-xs" onClick={() => regenerate(m.id)} disabled={streamId !== null} title="Generate a new answer to the same question">
+                              <RefreshCw size={13} /> Regenerate
+                            </button>
+                          )}
+                          <button type="button" className="btn btn-ghost px-1.5 py-1 text-xs" onClick={() => saveAsNote(m)} title="Save as a note with citations as [[links]]">
+                            <FilePlus2 size={13} /> Save as note
+                          </button>
                         </div>
                       )}
                       {m.trace && <RetrievalTrace trace={m.trace} onOpenChunk={(chunkId, index) => setInspect({ chunkId, index })} />}

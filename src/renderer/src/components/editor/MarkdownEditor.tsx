@@ -13,6 +13,8 @@ import { tagCompletionSource, wikilinkCompletionSource, type NoteSuggestion } fr
 export interface MarkdownEditorHandle {
   view: EditorView | null;
   highlightRange: (from: number, to: number) => void;
+  /** Moves the cursor to `pos` and scrolls it to the top of the editor. */
+  revealOffset: (pos: number) => void;
   insertText: (text: string) => void;
   focus: () => void;
 }
@@ -100,6 +102,12 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       const a = Math.max(0, Math.min(from, len));
       const b = Math.max(a, Math.min(to, len));
       view.dispatch({ effects: [setHighlight.of({ from: a, to: b }), EditorView.scrollIntoView(a, { y: 'start', yMargin: 80 })], selection: { anchor: a } });
+    },
+    revealOffset(pos) {
+      const view = viewRef.current;
+      if (!view) return;
+      const a = Math.max(0, Math.min(pos, view.state.doc.length));
+      view.dispatch({ selection: { anchor: a }, effects: EditorView.scrollIntoView(a, { y: 'start', yMargin: 24 }) });
     },
     insertText(text) {
       const view = viewRef.current;

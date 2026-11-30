@@ -1,4 +1,4 @@
-import { app, dialog, nativeTheme, shell, type BrowserWindow } from 'electron';
+import { app, clipboard, dialog, nativeTheme, shell, type BrowserWindow } from 'electron';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { Cortex } from '../../application/cortex';
@@ -105,6 +105,8 @@ export function createHandlers(ctx: HandlerContext): IpcHandlers {
       return cortex.docs.importPaths(files);
     },
     'docs.resolveLink': ({ target }) => cortex.docs.resolveLink(target),
+    'docs.trash': ({ id }) => cortex.docs.trash(id),
+    'docs.rename': ({ id, newName, updateLinks }) => cortex.docs.rename(id, newName, updateLinks),
 
     'chunks.get': ({ id }) => cortex.docs.chunk(id),
     'search.query': (p) => cortex.search.search(p),
@@ -116,6 +118,9 @@ export function createHandlers(ctx: HandlerContext): IpcHandlers {
     'chat.setScope': ({ id, scope }) => cortex.chat.setScope(id, scope),
     'chat.send': (p) => cortex.chat.send(p),
     'chat.stop': ({ streamId }) => cortex.chat.stop(streamId),
+    'chat.regenerate': (p) => cortex.chat.regenerate(p),
+    'chat.saveAsNote': ({ messageId }) => cortex.saveAnswerAsNote(messageId),
+    'clipboard.writeText': ({ text }) => clipboard.writeText(text),
 
     'graph.get': (p) => cortex.graph.graph(p),
     'clip.url': ({ url }) => cortex.docs.clip(url),

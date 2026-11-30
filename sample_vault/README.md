@@ -4,6 +4,8 @@ tags: [start-here]
 ---
 # Welcome to the Cortex Sample Vault
 
+![Cortex logo](assets/cortex-logo.png)
+
 This vault shows everything Cortex can do with your own notes. It is a small, interconnected
 knowledge base about **learning**, **productivity**, **retrieval-augmented AI**, **software
 architecture**, and a trip through **Transilvania**.

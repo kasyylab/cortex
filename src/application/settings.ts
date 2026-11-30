@@ -23,7 +23,8 @@ export interface Settings {
   chunking: ChunkingOptions;
   rrf: RrfWeights;
   search: { candidatePool: number; chatTopK: number };
-  chat: { strictDefault: boolean; queryRewrite: boolean };
+  chat: { strictDefault: boolean; queryRewrite: boolean; maxChunksPerDoc: number };
+  editor: { autoSave: boolean; autoSaveDelayMs: number };
   graph: { semanticThreshold: number; maxNeighbors: number };
   queue: { concurrency: number; maxAttempts: number };
   shortcut: string;
@@ -53,7 +54,8 @@ export function defaultSettings(): Settings {
     chunking: { ...DEFAULT_CHUNKING },
     rrf: { ...DEFAULT_RRF },
     search: { candidatePool: 50, chatTopK: 6 },
-    chat: { strictDefault: true, queryRewrite: true },
+    chat: { strictDefault: true, queryRewrite: true, maxChunksPerDoc: 2 },
+    editor: { autoSave: true, autoSaveDelayMs: 1500 },
     graph: { semanticThreshold: 0.55, maxNeighbors: 4 },
     queue: { concurrency: 2, maxAttempts: 4 },
     shortcut: 'CommandOrControl+Shift+Space',
@@ -122,6 +124,7 @@ export class SettingsService {
         rrf: merge(d.rrf, saved.rrf),
         search: merge(d.search, saved.search),
         chat: merge(d.chat, saved.chat),
+        editor: merge(d.editor, saved.editor),
         graph: merge(d.graph, saved.graph),
         queue: merge(d.queue, saved.queue),
       };
@@ -164,6 +167,7 @@ export class SettingsService {
       rrf: merge(prev.rrf, patch.rrf),
       search: merge(prev.search, patch.search),
       chat: merge(prev.chat, patch.chat),
+      editor: merge(prev.editor, patch.editor),
       graph: merge(prev.graph, patch.graph),
       queue: merge(prev.queue, patch.queue),
       shortcut: patch.shortcut ?? prev.shortcut,
@@ -228,6 +232,7 @@ export class SettingsService {
       rrf: { ...s.rrf },
       search: { ...s.search },
       chat: { ...s.chat },
+      editor: { ...s.editor },
       graph: { ...s.graph },
       queue: { ...s.queue },
       shortcut: s.shortcut,

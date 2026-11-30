@@ -84,7 +84,10 @@ export const chunkDetailSchema = z.object({
   doc: docSummarySchema,
   /** Text the chunk offsets refer to (full source or joined PDF pages). */
   sourceText: z.string(),
+  /** Text of the cited page range (pageStart..pageEnd) for PDF chunks. */
   pageText: z.string().nullable(),
+  /** Offset of `pageText` within `sourceText`, so chunk offsets can be mapped into it. */
+  pageTextStart: z.number().nullable(),
 });
 export type ChunkDetail = z.infer<typeof chunkDetailSchema>;
 
@@ -314,7 +317,8 @@ export const publicSettingsSchema = z.object({
   chunking: z.object({ maxChars: z.number(), codeMaxLines: z.number(), codeOverlapLines: z.number() }),
   rrf: rrfWeightsSchema,
   search: z.object({ candidatePool: z.number(), chatTopK: z.number() }),
-  chat: z.object({ strictDefault: z.boolean(), queryRewrite: z.boolean() }),
+  chat: z.object({ strictDefault: z.boolean(), queryRewrite: z.boolean(), maxChunksPerDoc: z.number() }),
+  editor: z.object({ autoSave: z.boolean(), autoSaveDelayMs: z.number() }),
   graph: z.object({ semanticThreshold: z.number(), maxNeighbors: z.number() }),
   queue: z.object({ concurrency: z.number(), maxAttempts: z.number() }),
   shortcut: z.string(),
@@ -356,7 +360,8 @@ export const settingsPatchSchema = z
       .optional(),
     rrf: rrfWeightsSchema.partial().strict().optional(),
     search: z.object({ candidatePool: z.number().int().min(5).max(500).optional(), chatTopK: z.number().int().min(1).max(20).optional() }).strict().optional(),
-    chat: z.object({ strictDefault: z.boolean().optional(), queryRewrite: z.boolean().optional() }).strict().optional(),
+    chat: z.object({ strictDefault: z.boolean().optional(), queryRewrite: z.boolean().optional(), maxChunksPerDoc: z.number().int().min(1).max(20).optional() }).strict().optional(),
+    editor: z.object({ autoSave: z.boolean().optional(), autoSaveDelayMs: z.number().int().min(300).max(60_000).optional() }).strict().optional(),
     graph: z.object({ semanticThreshold: z.number().min(0).max(1).optional(), maxNeighbors: z.number().int().min(1).max(20).optional() }).strict().optional(),
     queue: z.object({ concurrency: z.number().int().min(1).max(8).optional(), maxAttempts: z.number().int().min(1).max(10).optional() }).strict().optional(),
     shortcut: z.string().min(3).max(60).regex(/^[A-Za-z0-9+]+$/).optional(),
@@ -399,6 +404,14 @@ export const suggestionsSchema = z.object({
   tags: z.array(z.object({ tag: z.string(), count: z.number() })),
 });
 export type Suggestions = z.infer<typeof suggestionsSchema>;
+
+export const renameResultSchema = z.object({
+  doc: docSummarySchema,
+  updatedFiles: z.number(),
+  updatedLinks: z.number(),
+  linksSkipped: z.string().nullable(),
+});
+export type RenameResult = z.infer<typeof renameResultSchema>;
 
 export const importResultSchema = z.object({
   opened: z.array(docSummarySchema),

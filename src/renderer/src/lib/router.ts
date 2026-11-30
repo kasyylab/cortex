@@ -13,9 +13,24 @@ export function parseHash(hash: string): Route {
   return { path, segments: path.split('/').filter(Boolean).map(decodeURIComponent), query: new URLSearchParams(q) };
 }
 
-export function navigate(to: string): void {
+/** Returns false to block a navigation (e.g. to ask about unsaved changes first). */
+export type NavigationGuard = (to: string) => boolean;
+
+let guard: NavigationGuard | null = null;
+
+/** Installs a guard consulted by navigate(); returns a function that removes it. */
+export function setNavigationGuard(g: NavigationGuard): () => void {
+  guard = g;
+  return () => {
+    if (guard === g) guard = null;
+  };
+}
+
+export function navigate(to: string, opts: { force?: boolean } = {}): void {
   const target = to.startsWith('#') ? to : `#${to}`;
-  if (window.location.hash !== target) window.location.hash = target;
+  if (window.location.hash === target) return;
+  if (!opts.force && guard && !guard(to.replace(/^#/, ''))) return;
+  window.location.hash = target;
 }
 
 export function useRoute(): Route {
@@ -30,7 +45,14 @@ export function useRoute(): Route {
 
 export const routes = {
   search: (q?: string) => (q ? `/search?q=${encodeURIComponent(q)}` : '/search'),
-  note: (id: string, chunkId?: string) => `/notes/${encodeURIComponent(id)}${chunkId ? `?chunk=${encodeURIComponent(chunkId)}` : ''}`,
+  searchTag: (tag: string) => `/search?tag=${encodeURIComponent(tag.replace(/^#/, ''))}`,
+  note: (id: string, chunkId?: string, heading?: string) => {
+    const q = new URLSearchParams();
+    if (chunkId) q.set('chunk', chunkId);
+    if (heading) q.set('heading', heading);
+    const qs = q.toString().replace(/\+/g, '%20');
+    return `/notes/${encodeURIComponent(id)}${qs ? `?${qs}` : ''}`;
+  },
   chat: (id?: string, ask?: string) => `/chat${id ? `/${encodeURIComponent(id)}` : ''}${ask ? `?ask=${encodeURIComponent(ask)}` : ''}`,
   graph: () => '/graph',
   health: () => '/health',

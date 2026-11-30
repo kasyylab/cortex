@@ -69,7 +69,7 @@ export class RootsService {
     if (!root) throw new CortexError('NOT_FOUND', 'Folder is not registered');
     await this.deps.watcher?.unwatch(id);
     const { docIds, chunkIds } = this.deps.store.deleteRoot(id);
-    this.deps.writer.forgetChunks(chunkIds);
+    this.deps.writer.forget(chunkIds, docIds);
     this.deps.events.emit('docs.changed', { docIds: [], removed: docIds });
   }
 

@@ -12,16 +12,17 @@ const TYPES = ['markdown', 'pdf', 'docx', 'code', 'text'] as const;
 
 export function SearchView({ route }: { route: Route }) {
   const initial = route.query.get('q') ?? '';
+  const initialTag = route.query.get('tag') ?? '';
   const [query, setQuery] = useState(initial);
   const [mode, setMode] = useState<Mode>('hybrid');
   const [types, setTypes] = useState<string[]>([]);
   const [rootId, setRootId] = useState('');
-  const [tag, setTag] = useState('');
+  const [tag, setTag] = useState(initialTag);
   const [after, setAfter] = useState('');
   const [before, setBefore] = useState('');
   const [fmKey, setFmKey] = useState('');
   const [fmValue, setFmValue] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
+  const [showFilters, setShowFilters] = useState(initialTag !== '');
   const [res, setRes] = useState<SearchResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -31,6 +32,14 @@ export function SearchView({ route }: { route: Route }) {
   const suggestions = useIpc('docs.suggest', undefined);
 
   useEffect(() => setQuery(initial), [initial]);
+  useEffect(() => {
+    // `/search?tag=x` (tag chips) pre-selects the Tag filter.
+    if (!initialTag) return;
+    setTag(initialTag);
+    setShowFilters(true);
+  }, [initialTag]);
+  // With a tag but no text, list every note carrying the tag (inline #tags and frontmatter tags).
+  const tagged = useIpc('docs.list', { tag: tag || undefined, limit: 500 }, query.trim() === '' && tag ? `${tag}|${docsVersion}` : null);
 
   const filters = useMemo((): SearchFiltersDto => {
     const f: SearchFiltersDto = {};
@@ -121,8 +130,9 @@ export function SearchView({ route }: { route: Route }) {
             </label>
             <label>
               <span className="label">Tag</span>
-              <select className="input" value={tag} onChange={(e) => setTag(e.target.value)}>
+              <select className="input" value={tag} onChange={(e) => setTag(e.target.value)} aria-label="Tag filter">
                 <option value="">Any tag</option>
+                {tag && !suggestions.data?.tags.some((t) => t.tag === tag) && <option value={tag}>#{tag}</option>}
                 {suggestions.data?.tags.map((t) => (
                   <option key={t.tag} value={t.tag}>
                     #{t.tag} ({t.count})
@@ -155,7 +165,35 @@ export function SearchView({ route }: { route: Route }) {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
         {error && <ErrorNote message={error} />}
-        {!query.trim() && (
+        {!query.trim() && tag && (
+          <div data-testid="tagged-notes">
+            <div className="mb-3 text-xs text-slate-500">
+              {tagged.data ? `${tagged.data.length} note(s) tagged` : 'Notes tagged'} <span className="chip">#{tag}</span>
+            </div>
+            {tagged.error && <ErrorNote message={tagged.error} />}
+            <ul className="space-y-2">
+              {tagged.data?.map((d) => (
+                <li key={d.id}>
+                  <button type="button" className="card block w-full text-left hover:border-brand-400" onClick={() => navigate(routes.note(d.id))} data-testid="tagged-note">
+                    <div className="flex items-center gap-2">
+                      <FileTypeBadge type={d.fileType} />
+                      <span className="font-semibold">{d.title}</span>
+                      <span className="truncate text-xs text-slate-400">{d.relPath}</span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {d.tags.map((t) => (
+                        <span key={t} className="chip">
+                          #{t}
+                        </span>
+                      ))}
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {!query.trim() && !tag && (
           <Empty title="Hybrid search" icon={<Search size={28} className="text-slate-300" />}>
             BM25 keyword ranking and semantic vector similarity are fused with Reciprocal Rank Fusion. Each result shows its lexical rank, vector rank, and RRF score.
           </Empty>

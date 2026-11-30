@@ -14,7 +14,8 @@ const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
+  // cortex-asset: serves PathGuard-checked local images referenced by notes (see src/main/assetProtocol.ts).
+  "img-src 'self' data: blob: https: cortex-asset:",
   "font-src 'self' data:",
   "connect-src 'self'",
   "object-src 'none'",
