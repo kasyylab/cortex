@@ -27,7 +27,7 @@ export interface SearchDeps {
 }
 
 function hasFilters(f: SearchFilters): boolean {
-  return Boolean(f.fileTypes?.length || f.rootIds?.length || f.tags?.length || f.docIds?.length || f.modifiedAfter !== undefined || f.modifiedBefore !== undefined || Object.keys(f.frontmatter ?? {}).length);
+  return Boolean(f.fileTypes?.length || f.rootIds?.length || f.tags?.length || f.anyTags?.length || f.docIds?.length || f.modifiedAfter !== undefined || f.modifiedBefore !== undefined || Object.keys(f.frontmatter ?? {}).length);
 }
 
 /** Hybrid search: FTS5 BM25 + cosine over Float32Array vectors, fused with weighted RRF. */

@@ -139,6 +139,10 @@ export function filterSql(filters: SearchFilters): { where: string; params: (str
     clauses.push('EXISTS (SELECT 1 FROM doc_tags t WHERE t.doc_id = d.id AND t.tag = ?)');
     params.push(tag.replace(/^#/, '').toLowerCase());
   }
+  if (filters.anyTags?.length) {
+    clauses.push(`EXISTS (SELECT 1 FROM doc_tags t WHERE t.doc_id = d.id AND t.tag IN (${filters.anyTags.map(() => '?').join(',')}))`);
+    params.push(...filters.anyTags.map((t) => t.replace(/^#/, '').toLowerCase()));
+  }
   for (const [key, value] of Object.entries(filters.frontmatter ?? {})) {
     // Matches scalar fields exactly (case-insensitive) or any element of an array field.
     clauses.push(

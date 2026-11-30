@@ -1,11 +1,16 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { defaultParsers } from '../adapters/parsers/registry';
-import { createEmbedder } from '../adapters/providers/factory';
+import { createEmbedder, createLlm } from '../adapters/providers/factory';
+import { detectOllama } from '../adapters/providers/ollama';
+import { ChatRepo } from '../adapters/sqlite/chatRepo';
+import { errorMessage } from '../domain/errors';
+import type { OllamaDetection, ProviderTestResult, PublicSettings, SettingsPatch } from '../shared/schemas';
+import { ChatService } from './chat/chatService';
 import { Database } from '../adapters/sqlite/database';
 import { JobsRepo } from '../adapters/sqlite/jobsRepo';
 import { Store } from '../adapters/sqlite/store';
-import type { Embedder, FileWatcher, IngestProcessor, Logger, SecretStore, WatchEvent } from '../ports';
+import type { Embedder, FileWatcher, IngestProcessor, LlmClient, Logger, SecretStore, WatchEvent } from '../ports';
 import { EvalService } from './eval/evalService';
 import { EventBus } from './events';
 import { SearchService } from './search/searchService';
@@ -95,7 +100,21 @@ export class Cortex {
       logger: this.logger,
     });
     this.evals = new EvalService(this.search, this.store, () => this.embeddingSignature());
+    this.chat = new ChatService({
+      repo: new ChatRepo(this.db),
+      store: this.store,
+      search: this.search,
+      events: this.events,
+      logger: this.logger,
+      llm: () => this.llm(),
+      embeddingLabel: () => this.embeddingSignature(),
+      topK: () => this.settings.get().search.chatTopK,
+      queryRewrite: () => this.settings.get().chat.queryRewrite,
+      now: options.now,
+    });
   }
+
+  readonly chat: ChatService;
 
   readonly search: SearchService;
   readonly evals: EvalService;
@@ -145,9 +164,51 @@ export class Cortex {
     return this.roots.rebuildAll();
   }
 
+  /** Applies a settings patch; embedding/chunking changes trigger a full re-index. */
+  async updateSettings(patch: SettingsPatch): Promise<PublicSettings> {
+    const change = this.settings.update(patch);
+    if (change.rebuildRequired) await this.resetEmbeddings();
+    const pub = this.settings.toPublic();
+    this.events.emit('settings.changed', pub);
+    return pub;
+  }
+
+  llm(): LlmClient {
+    return createLlm(this.settings.llmConfig(this.options.mockTokenDelayMs));
+  }
+
+  /** Connection test: embeds a probe text or streams a tiny completion. */
+  async testProvider(target: 'embedding' | 'llm'): Promise<ProviderTestResult> {
+    const started = performance.now();
+    const elapsed = (): number => Math.round(performance.now() - started);
+    try {
+      if (target === 'embedding') {
+        const embedder = createEmbedder(this.settings.embeddingConfig());
+        const [v] = await embedder.embed(['Cortex connection test'], AbortSignal.timeout(30_000));
+        return { ok: true, message: `${embedder.signature} returned a ${v?.length ?? 0}-dimensional vector`, latencyMs: elapsed() };
+      }
+      const llm = this.llm();
+      let reply = '';
+      for await (const t of llm.stream({ messages: [{ role: 'system', content: 'Reply with the single word OK.' }, { role: 'user', content: 'Connection test' }], signal: AbortSignal.timeout(30_000), temperature: 0 })) {
+        reply += t;
+        if (reply.length > 200) break;
+      }
+      return { ok: true, message: `${llm.label} replied: ${reply.trim().slice(0, 120) || '(empty reply)'}`, latencyMs: elapsed() };
+    } catch (err) {
+      return { ok: false, message: errorMessage(err), latencyMs: elapsed() };
+    }
+  }
+
+  async detectOllama(baseUrl?: string): Promise<OllamaDetection> {
+    const url = baseUrl ?? this.settings.get().llm.ollamaBaseUrl;
+    const r = await detectOllama(url);
+    return { ...r, baseUrl: url };
+  }
+
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    await this.chat.shutdown();
     await this.watcher?.close();
     await this.queue.stop();
     await this.processor.close();

@@ -122,6 +122,8 @@ function sentences(text: string): string[] {
     .replace(/^#+\s.*$/gm, ' ')
     .replace(/^---[\s\S]*?---/m, ' ')
     .replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, t: string, a?: string) => a ?? t)
+    // Re-join hard-wrapped paragraph lines (but not list items, headings, quotes, or tables).
+    .replace(/([^\n])\n(?!\n|\s*[-*+]\s|#|>|\||\s*\d+\.\s)/g, '$1 ')
     .replace(/[*_`>]/g, '');
   return (cleaned.match(/[^.!?\n]+[.!?]?/g) ?? []).map((s) => s.trim()).filter((s) => s.split(/\s+/).length >= 4);
 }

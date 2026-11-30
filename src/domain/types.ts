@@ -77,7 +77,10 @@ export const DEFAULT_CHUNKING: ChunkingOptions = { maxChars: 1200, codeMaxLines:
 export interface SearchFilters {
   fileTypes?: FileType[];
   rootIds?: string[];
+  /** All of these tags must be present. */
   tags?: string[];
+  /** At least one of these tags must be present (chat scopes). */
+  anyTags?: string[];
   docIds?: string[];
   modifiedAfter?: number;
   modifiedBefore?: number;
