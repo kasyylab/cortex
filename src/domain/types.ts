@@ -51,6 +51,8 @@ export interface ParsedDocument {
   title: string;
   /** Text that chunk offsets refer to (body without frontmatter for Markdown; joined pages for PDF). */
   text: string;
+  /** Offset where indexable content starts in `text` (after YAML frontmatter). */
+  bodyStart: number;
   frontmatter: Record<string, unknown>;
   aliases: string[];
   tags: string[];
