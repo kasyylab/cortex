@@ -13,8 +13,8 @@ search index, and the default demo models. No Python, Rust, Docker, or native co
 |---|---|
 | Ingestion | Watched folders (real-time, debounced), Markdown with YAML frontmatter, `#tags`, `[[wikilinks]]` (`[[Note\|Alias]]`, `[[Note#Heading]]`), PDF (page-accurate), DOCX, plain text and source code, web clipper with SSRF protection. SHA-256 change detection, crash-safe persistent job queue with retries, worker-thread parsing/embedding. |
 | Search | SQLite FTS5 BM25 (phrases, `AND`, `OR`, `-exclude`, prefix, Romanian diacritics) + cosine vector search over `Float32Array`s, fused with weighted Reciprocal Rank Fusion. Every result shows its lexical rank, vector rank, and RRF score. Filters: type, folder, tag, date range, frontmatter field. |
-| Chat | Token streaming with Stop, multi-turn history, strict grounding mode, inline `[n]` citations that open a Source Inspector at the exact passage / PDF page, scope to folders / tags / pinned documents, retrieval trace with the (rewritten) query and scores. |
-| Notes | CodeMirror editor with `[[` and `#` autocomplete, live preview (GFM, KaTeX, highlighted code, Mermaid), structured frontmatter editor, backlinks, related notes with 1-click *Insert [[link]]*. |
+| Chat | Token streaming with Stop, multi-turn history, strict grounding mode, inline `[n]` citations that open a Source Inspector at the exact passage / PDF page range, scope to folders / tags / pinned documents, retrieval trace with the (rewritten) query and scores. At most 2 chunks per document by default (configurable), so one long PDF cannot crowd out other notes. Each answer has *Copy* (Markdown with sources), *Regenerate*, and *Save as note* (citations become `[[wikilinks]]`). |
+| Notes | CodeMirror editor with `[[` and `#` autocomplete, live preview (GFM, KaTeX, highlighted code, Mermaid, local images, `![[image.png]]` embeds), structured frontmatter editor, backlinks, related notes with 1-click *Insert [[link]]*. Auto-save (1.5 s by default; with it off Cortex asks before you leave unsaved changes), *Rename* with optional `[[link]]` updates across all watched folders, *Move to Recycle Bin*, `[[Note#Heading]]` links that scroll to the heading, and tag chips that list every note with that tag. |
 | Graph | Force-directed canvas graph: solid edges for links, dashed for semantic similarity; folder/tag filters, similarity slider, orphan highlighting, node search, click to preview/open. |
 | Desktop | System tray (Open, Quick Search/Capture, Pause/Resume, Quit), global spotlight `Ctrl+Shift+Space`, `Ctrl/Cmd+K` command palette, drag-and-drop import, Reveal in Explorer, Open with default app, light/dark theme following the OS. |
 | Quality | Health dashboard (queue, failures with Retry, metrics, provider tests, Ollama detection, rebuild) and an Evaluation Lab (Recall@5/10, MRR, NDCG@10 for lexical vs vector vs hybrid). |
@@ -113,6 +113,9 @@ On Linux CI without a setuid Chromium sandbox, run it under Xvfb as a non-root u
   size and time.
 - API keys: `safeStorage` encryption, masked in the UI, redacted in logs; no plaintext fallback.
 - Frontmatter is parsed as YAML only (executable `---js` frontmatter is refused).
+- Local images in notes are served by a dedicated `cortex-asset://` protocol: image types only,
+  resolved relative to the note, canonicalized and checked against the approved folders. The CSP
+  allows that one scheme for images; `file:` stays blocked.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and `.kiro/specs/cortex/` for the
 requirements, design, and task plan.

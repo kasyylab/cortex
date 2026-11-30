@@ -76,6 +76,10 @@ export class ChatRepo {
     return r ? toMessage(r) : null;
   }
 
+  deleteMessage(id: string): void {
+    this.db.run('DELETE FROM messages WHERE id = ?', [id]);
+  }
+
   insertMessage(m: MessageDto): void {
     this.db.run('INSERT INTO messages(id, conversation_id, role, content, status, citations_json, trace_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
       m.id, m.conversationId, m.role, m.content, m.status, JSON.stringify(m.citations), m.trace ? JSON.stringify(m.trace) : null, m.createdAt,

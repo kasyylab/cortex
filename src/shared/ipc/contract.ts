@@ -21,6 +21,7 @@ import {
   providerTestResultSchema,
   publicSettingsSchema,
   relatedDocSchema,
+  renameResultSchema,
   rootSchema,
   searchRequestSchema,
   searchResponseSchema,
@@ -54,7 +55,9 @@ export const ipcContract = {
   'index.retryFailed': { request: z.object({ jobId: z.number().int().positive().optional() }).strict(), response: z.void() },
 
   'docs.list': {
-    request: z.object({ rootId: idSchema.optional(), query: z.string().max(200).optional(), limit: z.number().int().min(1).max(5000).default(500) }).strict(),
+    request: z
+      .object({ rootId: idSchema.optional(), query: z.string().max(200).optional(), tag: z.string().min(1).max(100).optional(), limit: z.number().int().min(1).max(5000).default(500) })
+      .strict(),
     response: z.array(docSummarySchema),
   },
   'docs.get': { request: byId, response: docDetailSchema },
@@ -70,6 +73,10 @@ export const ipcContract = {
   'docs.openExternal': { request: byId, response: z.void() },
   'docs.importPaths': { request: z.object({ paths: z.array(filePath).min(1).max(200) }).strict(), response: importResultSchema },
   'docs.pickAndImport': { request: none, response: importResultSchema },
+  /** Moves the file to the OS Recycle Bin and removes it from the index. */
+  'docs.trash': { request: byId, response: z.void() },
+  /** Renames in place (extension kept); optionally rewrites [[wikilinks]] to the old name. */
+  'docs.rename': { request: z.object({ id: idSchema, newName: z.string().trim().min(1).max(200), updateLinks: z.boolean().default(true) }).strict(), response: renameResultSchema },
   'docs.resolveLink': { request: z.object({ target: z.string().min(1).max(500) }).strict(), response: docSummarySchema.nullable() },
 
   'chunks.get': { request: byId, response: chunkDetailSchema },
@@ -86,6 +93,10 @@ export const ipcContract = {
     response: z.object({ streamId: z.string(), userMessage: messageSchema, assistantMessageId: z.string() }),
   },
   'chat.stop': { request: z.object({ streamId: idSchema }).strict(), response: z.void() },
+  'chat.regenerate': { request: z.object({ messageId: idSchema, strict: z.boolean() }).strict(), response: z.object({ streamId: z.string(), assistantMessageId: z.string() }) },
+  'chat.saveAsNote': { request: z.object({ messageId: idSchema }).strict(), response: docSummarySchema },
+  /** Writes plain text to the OS clipboard (the sandboxed renderer has no clipboard permission). */
+  'clipboard.writeText': { request: z.object({ text: z.string().max(2_000_000) }).strict(), response: z.void() },
 
   'graph.get': {
     request: z

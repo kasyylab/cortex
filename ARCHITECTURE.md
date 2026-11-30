@@ -34,6 +34,15 @@ flowchart LR
   no lock conflicts. Workers do the CPU-heavy work and return plain data (`IngestResult`).
 - **Vectors** are stored as `Float32Array` BLOBs next to their chunks and loaded into one contiguous
   matrix at startup; search is a brute-force dot product over unit vectors with a top-k heap.
+  Document-level vectors get their own in-memory index (`Cortex.docVectors`), updated by the
+  IndexWriter on every index/remove, so related notes and the graph never re-read embeddings.
+- **Worker pool size** follows `settings.queue.concurrency` live: it grows on demand and terminates
+  idle workers above the limit.
+- **Window lifecycle** decisions (close-to-tray vs quit, delivering a route to a page that is still
+  loading) live in `src/main/windowLifecycle.ts`, free of Electron imports so they are unit tested.
+- **Local images**: `cortex-asset://doc/<docId>/<base64url(ref)>` → `serveAsset()` →
+  `DocumentsService.resolveAsset()` (image extensions only, relative to the note or its root,
+  PathGuard-checked). Base64url keeps `.`/`..` from being treated as path segments by the URL parser.
 - **Packaging**: the same `app.asar` runs on every OS; the worker is a separate ESM chunk
   (`out/main/chunks/ingestWorker-*.js`) loaded from inside the asar.
 

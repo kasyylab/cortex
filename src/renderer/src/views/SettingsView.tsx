@@ -72,6 +72,8 @@ export function SettingsView() {
     if (search) patch.search = search;
     const chat = diff(settings.chat, draft.chat);
     if (chat) patch.chat = chat;
+    const editor = diff(settings.editor, draft.editor);
+    if (editor) patch.editor = editor;
     const graph = diff(settings.graph, draft.graph);
     if (graph) patch.graph = graph;
     const queue = diff(settings.queue, draft.queue);
@@ -228,6 +230,10 @@ export function SettingsView() {
               <input type="number" className="input" min={1} max={20} value={draft.search.chatTopK} onChange={(e) => setDraft({ ...draft, search: { ...draft.search, chatTopK: num(e.target.value) } })} />
             </label>
             <label>
+              <span className="label">Max chunks per document in chat</span>
+              <input type="number" className="input" min={1} max={20} value={draft.chat.maxChunksPerDoc} onChange={(e) => setDraft({ ...draft, chat: { ...draft.chat, maxChunksPerDoc: num(e.target.value) } })} aria-label="Max chunks per document" />
+            </label>
+            <label>
               <span className="label">Graph similarity threshold</span>
               <input type="number" className="input" step={0.05} min={0} max={1} value={draft.graph.semanticThreshold} onChange={(e) => setDraft({ ...draft, graph: { ...draft.graph, semanticThreshold: num(e.target.value) } })} />
             </label>
@@ -238,6 +244,31 @@ export function SettingsView() {
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={draft.chat.queryRewrite} onChange={(e) => setDraft({ ...draft, chat: { ...draft.chat, queryRewrite: e.target.checked } })} /> Rewrite follow-up questions into standalone search queries
           </label>
+        </section>
+
+        <section className="card space-y-3" data-testid="editor-settings">
+          <h2 className="font-semibold">Editor</h2>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={draft.editor.autoSave} onChange={(e) => setDraft({ ...draft, editor: { ...draft.editor, autoSave: e.target.checked } })} aria-label="Auto-save" /> Auto-save notes while typing
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              after
+              <input
+                type="number"
+                className="input w-24"
+                min={0.3}
+                max={60}
+                step={0.1}
+                disabled={!draft.editor.autoSave}
+                value={draft.editor.autoSaveDelayMs / 1000}
+                onChange={(e) => setDraft({ ...draft, editor: { ...draft.editor, autoSaveDelayMs: Math.round(num(e.target.value) * 1000) } })}
+                aria-label="Auto-save delay in seconds"
+              />
+              seconds without typing
+            </label>
+          </div>
+          <p className="text-xs text-slate-500">With auto-save off, Cortex asks before you leave a note with unsaved changes.</p>
         </section>
 
         <section className="card space-y-3">

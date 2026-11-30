@@ -106,3 +106,31 @@ export function frontmatterAliases(value: unknown): string[] {
   if (typeof value === 'string' && value.trim() !== '') return value.split(',').map((v) => v.trim()).filter(Boolean);
   return [];
 }
+
+/**
+ * Rewrites every `[[wikilink]]` whose file-name key equals `oldKey` so it points to `newName`,
+ * keeping folder prefixes, `.md` suffixes, `#heading`, `|alias`, and `!` embeds. Links inside code
+ * are left alone. Returns the new text and the number of links changed.
+ */
+export function renameWikilinks(text: string, oldKey: string, newName: string): { text: string; count: number } {
+  const masked = maskCode(text);
+  let out = '';
+  let last = 0;
+  let count = 0;
+  for (const m of masked.matchAll(WIKILINK)) {
+    const open = m.index + m[0].indexOf('[[') + 2;
+    const close = m.index + m[0].length - 2;
+    const inner = text.slice(open, close);
+    const cut = inner.search(/\\?\||#/);
+    const targetPart = cut === -1 ? inner : inner.slice(0, cut);
+    const target = targetPart.trim();
+    if (!target || linkKeyForFileName(target) !== oldKey) continue;
+    const slash = Math.max(target.lastIndexOf('/'), target.lastIndexOf('\\'));
+    const dir = slash >= 0 ? target.slice(0, slash + 1) : '';
+    const ext = /\.(md|markdown)$/i.exec(target)?.[0] ?? '';
+    out += text.slice(last, open) + dir + newName + ext + (cut === -1 ? '' : inner.slice(cut));
+    last = close;
+    count++;
+  }
+  return { text: out + text.slice(last), count };
+}

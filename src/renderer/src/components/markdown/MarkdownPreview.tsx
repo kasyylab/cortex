@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import { CITATION_PREFIX, WIKILINK_PREFIX, decodeWikilink, remarkCortex } from './remarkCortex';
 import { Mermaid } from './Mermaid';
+import { buildAssetUrl, isLocalImageRef } from '../../../../shared/assetUrl';
 
 export interface MarkdownPreviewProps {
   source: string;
@@ -14,6 +15,8 @@ export interface MarkdownPreviewProps {
   citations?: boolean;
   /** Citation numbers that resolve to a source (others render as plain text). */
   validCitations?: ReadonlySet<number>;
+  /** Note the source belongs to; enables relative local images via cortex-asset://. */
+  docId?: string;
   className?: string;
 }
 
@@ -24,7 +27,7 @@ function textOf(children: ReactNode): string {
 }
 
 /** GFM + KaTeX math + highlighted code + Mermaid + clickable [[wikilinks]] and [n] citations. */
-export const MarkdownPreview = memo(function MarkdownPreview({ source, onOpenLink, onCitation, citations = false, validCitations, className }: MarkdownPreviewProps) {
+export const MarkdownPreview = memo(function MarkdownPreview({ source, onOpenLink, onCitation, citations = false, validCitations, docId, className }: MarkdownPreviewProps) {
   const components: Components = {
     a({ href, children }) {
       if (href?.startsWith(WIKILINK_PREFIX)) {
@@ -61,7 +64,12 @@ export const MarkdownPreview = memo(function MarkdownPreview({ source, onOpenLin
       return <code className={cls}>{children}</code>;
     },
     img({ src, alt }) {
-      return typeof src === 'string' && /^(https?:|data:image\/)/.test(src) ? <img src={src} alt={alt ?? ''} className="max-w-full rounded" loading="lazy" /> : <span className="chip">image: {alt}</span>;
+      if (typeof src === 'string' && /^(https?:|data:image\/)/.test(src)) return <img src={src} alt={alt ?? ''} className="max-w-full rounded" loading="lazy" />;
+      // Local files go through the PathGuard-checked cortex-asset:// protocol (never file://).
+      if (typeof src === 'string' && docId && isLocalImageRef(src)) {
+        return <img src={buildAssetUrl(docId, src)} alt={alt ?? ''} className="max-w-full rounded" loading="lazy" data-testid="local-image" />;
+      }
+      return <span className="chip">image: {alt}</span>;
     },
   };
   return (

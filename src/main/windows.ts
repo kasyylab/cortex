@@ -2,6 +2,7 @@ import { BrowserWindow, nativeTheme, screen } from 'electron';
 import path from 'node:path';
 import { iconPath, preloadPath, rendererDir } from './paths';
 import { hardenWebContents } from './security';
+import { initialHash, sendWhenLoaded } from './windowLifecycle';
 
 const webPreferences = (): Electron.WebPreferences => ({
   preload: preloadPath(),
@@ -19,7 +20,7 @@ async function load(win: BrowserWindow, hash: string): Promise<void> {
   else await win.loadFile(path.join(rendererDir(), 'index.html'), { hash });
 }
 
-export function createMainWindow(): BrowserWindow {
+export function createMainWindow(route?: string): BrowserWindow {
   const win = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -34,7 +35,7 @@ export function createMainWindow(): BrowserWindow {
   });
   hardenWebContents(win.webContents);
   win.once('ready-to-show', () => win.show());
-  void load(win, '/');
+  void load(win, initialHash(route));
   return win;
 }
 
@@ -72,5 +73,5 @@ export function showSpotlight(win: BrowserWindow): void {
   win.setPosition(Math.round(display.workArea.x + (display.workArea.width - w) / 2), Math.round(display.workArea.y + display.workArea.height * 0.18));
   win.show();
   win.focus();
-  win.webContents.send('cortex-event:nav.navigate', { route: '/spotlight' });
+  sendWhenLoaded(win.webContents, 'cortex-event:nav.navigate', { route: '/spotlight' });
 }

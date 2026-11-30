@@ -168,6 +168,30 @@ Requirements use EARS phrasing ("WHEN … THE SYSTEM SHALL …"). Each has an ID
   diacritics), code snippets, a real generated PDF, and an eval JSONL dataset. Loading copies it into
   `userData/sample-vault` and registers it as a root.
 
+## 11a. Hardening & daily-driver polish
+
+- **R12.1** WHEN the main window is closed and close-to-tray is off (or no tray icon exists) THE SYSTEM
+  SHALL quit, even though the hidden spotlight window exists.
+- **R12.2** WHEN the main window is (re)created to show a route THE SYSTEM SHALL load that route
+  directly, and SHALL deliver later `nav.navigate` events only after the page has loaded.
+- **R12.3** The ingest worker pool size SHALL follow `queue.concurrency` without a restart.
+- **R12.4** The Source Inspector SHALL show the full `pageStart..pageEnd` text for PDF chunks, placed by
+  offset; if the passage cannot be located it SHALL fall back to the source text without duplicating it.
+- **R12.5** Tag chips SHALL open `/search?tag=<tag>` with the Tag filter set, listing notes with that
+  tag whether it is inline or frontmatter-only.
+- **R12.6** `[[Note#Heading]]` links SHALL scroll the editor and preview to the heading.
+- **R12.7** Notes SHALL be movable to the OS Recycle Bin and renameable in place (atomic rename, same
+  extension), optionally rewriting `[[wikilinks]]` to the old file name across watched folders; ambiguous
+  names (several files share it) SHALL NOT be rewritten.
+- **R12.8** Notes SHALL auto-save after a configurable idle delay (default on, 1.5 s); with auto-save off,
+  leaving a note with unsaved changes SHALL ask Save / Discard / Cancel.
+- **R12.9** Document embeddings SHALL be held in an in-memory index maintained incrementally.
+- **R12.10** Chat retrieval SHALL cap chunks per document (default 2, configurable, filling remaining
+  slots only when other documents run out); answers SHALL offer Copy Markdown, Regenerate (latest
+  answer), and Save as Note with citations converted to `[[wikilinks]]`.
+- **R12.11** Relative local images SHALL render in the preview through a PathGuard-protected
+  `cortex-asset://` protocol; `file:` SHALL remain blocked by the CSP.
+
 ## 11. Quality gates
 
 - **R11.1** `tsc --noEmit` on every tsconfig, `eslint` with `--max-warnings 0`, and `vitest run` SHALL pass

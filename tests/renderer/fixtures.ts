@@ -50,6 +50,7 @@ export const chunkDetail = (over: Partial<ChunkDetail> = {}): ChunkDetail => {
     doc: doc({ id: 'doc-2', title: 'Forgetting Curve', relPath: 'notes/Forgetting Curve.md' }),
     sourceText,
     pageText: null,
+    pageTextStart: null,
     ...over,
   };
 };
@@ -62,7 +63,8 @@ export const settings = (over: Partial<PublicSettings> = {}): PublicSettings => 
     chunking: { maxChars: 1200, codeMaxLines: 60, codeOverlapLines: 8 },
     rrf: { k: 60, lexical: 1, vector: 1 },
     search: { candidatePool: 50, chatTopK: 6 },
-    chat: { strictDefault: true, queryRewrite: true },
+    chat: { strictDefault: true, queryRewrite: true, maxChunksPerDoc: 2 },
+    editor: { autoSave: true, autoSaveDelayMs: 1500 },
     graph: { semanticThreshold: 0.55, maxNeighbors: 4 },
     queue: { concurrency: 2, maxAttempts: 4 },
     shortcut: 'CommandOrControl+Shift+Space',

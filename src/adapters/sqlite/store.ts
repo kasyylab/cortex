@@ -249,9 +249,14 @@ export class Store {
     return this.db.all<{ id: string }>("SELECT id FROM documents WHERE path LIKE ? ESCAPE '\\'", [like]).map((r) => r.id);
   }
 
-  listDocs(opts: { rootId?: string; query?: string; limit: number }): DocWithTags[] {
+  listDocs(opts: { rootId?: string; query?: string; tag?: string; limit: number }): DocWithTags[] {
     const clauses: string[] = [];
     const params: (string | number)[] = [];
+    if (opts.tag) {
+      // doc_tags holds inline #tags and frontmatter tags alike.
+      clauses.push('EXISTS (SELECT 1 FROM doc_tags t WHERE t.doc_id = d.id AND t.tag = ?)');
+      params.push(opts.tag.replace(/^#/, '').toLowerCase());
+    }
     if (opts.rootId) {
       clauses.push('d.root_id = ?');
       params.push(opts.rootId);
@@ -385,16 +390,13 @@ export class Store {
     }
   }
 
-  docVectors(): { id: string; vector: Float32Array | null }[] {
-    return this.db.all('SELECT id, embedding FROM documents').map((r) => {
+  /** Document-level vectors; read once at startup to fill the in-memory document index. */
+  *iterateDocVectors(): Generator<{ id: string; vector: Float32Array }> {
+    const stmt = this.db.raw.prepare('SELECT id, embedding FROM documents WHERE embedding IS NOT NULL');
+    for (const r of stmt.iterate()) {
       const bytes = asBytes(r['embedding']);
-      return { id: asString(r['id']), vector: bytes ? bytesToVector(bytes) : null };
-    });
-  }
-
-  docVector(id: string): Float32Array | null {
-    const bytes = asBytes(this.db.get('SELECT embedding FROM documents WHERE id = ?', [id])?.['embedding']);
-    return bytes ? bytesToVector(bytes) : null;
+      if (bytes) yield { id: asString(r['id']), vector: bytesToVector(bytes) };
+    }
   }
 
   chunkIdsMatching(filters: SearchFilters): Set<string> {
@@ -478,6 +480,10 @@ export class Store {
         [docId, docId],
       )
       .map((r) => r.target);
+  }
+
+  countDocsWithLinkKey(key: string): number {
+    return asNumber(this.db.get('SELECT COUNT(*) AS n FROM documents WHERE link_key = ?', [key])?.['n']);
   }
 
   findDocByLinkKey(key: string): DocRecord | null {

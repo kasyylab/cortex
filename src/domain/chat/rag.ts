@@ -166,3 +166,40 @@ export function extractiveAnswer(question: string, contexts: readonly { index: n
   const intro = 'Based on your notes:';
   return `${intro} ${parts.join(' ')}`;
 }
+
+/**
+ * Replaces citation markers with wikilinks: "decay [1][2]." → "decay [[Forgetting Curve]] [[SRS]]."
+ * Repeated links inside one marker group are collapsed; unknown numbers are dropped.
+ */
+export function citationsToWikilinks(content: string, links: ReadonlyMap<number, string>): string {
+  return content
+    .replace(/(?:\[\d+\])+/g, (group) => {
+      const seen: string[] = [];
+      for (const m of group.matchAll(/\[(\d+)\]/g)) {
+        const link = links.get(Number(m[1]));
+        if (link && !seen.includes(link)) seen.push(link);
+      }
+      return seen.join(' ');
+    })
+    .replace(/[ \t]+([.,;:!?])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ');
+}
+
+export interface CitationRef {
+  index: number;
+  title: string;
+  headingPath: string;
+  pageStart: number | null;
+}
+
+/** Answer Markdown for the clipboard: the answer followed by its numbered sources. */
+export function answerToMarkdown(content: string, citations: readonly CitationRef[]): string {
+  if (citations.length === 0) return content.trim();
+  const sources = [...citations]
+    .sort((a, b) => a.index - b.index)
+    .map((c) => {
+      const where = [c.headingPath && c.headingPath !== c.title ? c.headingPath : '', c.pageStart !== null ? `p. ${c.pageStart}` : ''].filter(Boolean).join(', ');
+      return `[${c.index}]: ${c.title}${where ? ` — ${where}` : ''}`;
+    });
+  return `${content.trim()}\n\n**Sources**\n\n${sources.join('\n')}\n`;
+}

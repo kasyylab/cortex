@@ -15,6 +15,43 @@ export interface SourceInspectorProps {
 
 const CONTEXT_CHARS = 1600;
 
+export interface PassageSplit {
+  before: string;
+  passage: string;
+  after: string;
+  clippedBefore: boolean;
+  clippedAfter: boolean;
+}
+
+/**
+ * Splits the context around a chunk. PDF chunks show their whole page range (mapped by offset);
+ * everything else shows a window of the source. If the stored text no longer lines up with the chunk
+ * (e.g. the file changed), the chunk text is shown on its own instead of duplicating context.
+ */
+export function splitPassage(detail: ChunkDetail, contextChars: number): PassageSplit {
+  const { chunk } = detail;
+  const len = chunk.charEnd - chunk.charStart;
+  if (detail.pageText !== null) {
+    let at = detail.pageTextStart !== null ? chunk.charStart - detail.pageTextStart : -1;
+    if (at < 0 || detail.pageText.slice(at, at + len) !== chunk.text) at = detail.pageText.indexOf(chunk.text);
+    if (at >= 0) {
+      return { before: detail.pageText.slice(0, at), passage: chunk.text, after: detail.pageText.slice(at + chunk.text.length), clippedBefore: false, clippedAfter: false };
+    }
+  }
+  if (detail.sourceText.slice(chunk.charStart, chunk.charEnd) === chunk.text) {
+    const start = Math.max(0, chunk.charStart - contextChars);
+    const end = Math.min(detail.sourceText.length, chunk.charEnd + contextChars);
+    return {
+      before: detail.sourceText.slice(start, chunk.charStart),
+      passage: chunk.text,
+      after: detail.sourceText.slice(chunk.charEnd, end),
+      clippedBefore: start > 0,
+      clippedAfter: end < detail.sourceText.length,
+    };
+  }
+  return { before: '', passage: chunk.text, after: '', clippedBefore: false, clippedAfter: false };
+}
+
 /** Shows the exact cited passage highlighted in its document context (heading, lines, PDF page). */
 export function SourceInspector({ chunkId, index, onClose }: SourceInspectorProps) {
   const { data, error, loading } = useIpc('chunks.get', { id: chunkId }, chunkId);
@@ -54,20 +91,7 @@ export function SourceInspector({ chunkId, index, onClose }: SourceInspectorProp
 
 function InspectorBody({ detail, markRef, onError }: { detail: ChunkDetail; markRef: React.RefObject<HTMLElement | null>; onError: (m: string) => void }) {
   const { chunk, doc } = detail;
-  // PDF: show the cited page; otherwise a window of the source around the chunk.
-  let before: string;
-  let passage: string;
-  let after: string;
-  if (detail.pageText !== null) {
-    const at = detail.pageText.indexOf(chunk.text);
-    before = at >= 0 ? detail.pageText.slice(0, at) : '';
-    passage = chunk.text;
-    after = at >= 0 ? detail.pageText.slice(at + chunk.text.length) : detail.pageText;
-  } else {
-    before = detail.sourceText.slice(Math.max(0, chunk.charStart - CONTEXT_CHARS), chunk.charStart);
-    passage = detail.sourceText.slice(chunk.charStart, chunk.charEnd);
-    after = detail.sourceText.slice(chunk.charEnd, chunk.charEnd + CONTEXT_CHARS);
-  }
+  const { before, passage, after, clippedBefore, clippedAfter } = splitPassage(detail, CONTEXT_CHARS);
   const location = chunk.pageStart !== null ? `Page ${chunk.pageStart}${chunk.pageEnd && chunk.pageEnd !== chunk.pageStart ? `–${chunk.pageEnd}` : ''}` : chunk.lineStart !== null ? `Lines ${chunk.lineStart}–${chunk.lineEnd ?? chunk.lineStart}` : '';
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -97,13 +121,13 @@ function InspectorBody({ detail, markRef, onError }: { detail: ChunkDetail; mark
         </div>
       </div>
       <div className="selectable min-h-0 flex-1 overflow-y-auto px-4 py-3 font-mono text-[12.5px] leading-6 whitespace-pre-wrap text-slate-500 dark:text-slate-400">
-        {before.length >= CONTEXT_CHARS && '…'}
+        {clippedBefore && '…'}
         {before}
         <mark ref={markRef} data-testid="inspector-passage" className="text-slate-900 dark:text-amber-50">
           {passage}
         </mark>
         {after}
-        {after.length >= CONTEXT_CHARS && '…'}
+        {clippedAfter && '…'}
       </div>
     </div>
   );

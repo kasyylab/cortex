@@ -59,6 +59,30 @@ describe('worker thread pool', () => {
     }
   });
 
+  it('follows a dynamic size: grows and shrinks with the configured concurrency (bug 3)', async () => {
+    let size = 1;
+    const pool = new WorkerPoolProcessor(new URL('../helpers/slowWorker.mjs', import.meta.url), () => size, silentLogger);
+    const peak = async (n: number): Promise<number> => {
+      let max = 0;
+      const timer = setInterval(() => (max = Math.max(max, pool.activeTasks)), 5);
+      await Promise.all(Array.from({ length: n }, (_, i) => pool.process(request(`/x/${i}.md`))));
+      clearInterval(timer);
+      return max;
+    };
+    try {
+      expect(await peak(4)).toBe(1);
+      expect(pool.workerCount).toBe(1);
+      size = 3;
+      expect(await peak(6)).toBe(3);
+      expect(pool.workerCount).toBe(3);
+      size = 1;
+      expect(await peak(3)).toBe(1);
+      expect(pool.workerCount).toBe(1);
+    } finally {
+      await pool.close();
+    }
+  });
+
   it('drives the real job queue end to end', async () => {
     const vault = tempDir('vault-');
     writeFiles(vault, Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`n${i}.md`, `# N${i}\n\nworker note ${i} [[n${(i + 1) % 20}]]`])));

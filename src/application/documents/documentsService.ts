@@ -1,8 +1,10 @@
-import { copyFile, cp, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { CortexError } from '../../domain/errors';
+import { CortexError, isCortexError } from '../../domain/errors';
+import { renameWikilinks } from '../../domain/markdown/links';
 import { linkKeyForFileName } from '../../domain/text';
+import { IMAGE_MIME, isLocalImageRef } from '../../shared/assetUrl';
 import type { Root } from '../../domain/types';
 import type { IngestProcessor, IngestRequest } from '../../ports';
 import { writeFileAtomic, safeFileName } from '../../adapters/fs/atomicWrite';
@@ -10,7 +12,7 @@ import type { ParserRegistry } from '../../adapters/parsers/registry';
 import type { DocRecord, DocWithTags, Store } from '../../adapters/sqlite/store';
 import { clipUrl, clippingToMarkdown } from '../../adapters/web/clipper';
 import type { SafeFetchOptions } from '../../adapters/web/safeFetch';
-import type { ChunkDetail, DocDetail, DocSummary, ImportResult, RootDto, Suggestions } from '../../shared/schemas';
+import type { ChunkDetail, DocDetail, DocSummary, ImportResult, RenameResult, RootDto, Suggestions } from '../../shared/schemas';
 import type { EventBus } from '../events';
 import type { IndexWriter } from '../ingest/indexWriter';
 import type { PathGuard } from '../security/pathGuard';
@@ -28,8 +30,12 @@ export interface DocumentsDeps {
   inboxDir: string;
   dataDir: string;
   fetchOptions?: SafeFetchOptions;
+  /** Moves a file to the OS Recycle Bin / Trash (Electron shell.trashItem in the app). */
+  trashItem?: (filePath: string) => Promise<void>;
   now?: () => number;
 }
+
+const MAX_ASSET_BYTES = 50 * 1024 * 1024;
 
 const EDITABLE = new Set(['markdown', 'code', 'text']);
 
@@ -70,7 +76,7 @@ export class DocumentsService {
     return d;
   }
 
-  list(opts: { rootId?: string; query?: string; limit: number }): DocSummary[] {
+  list(opts: { rootId?: string; query?: string; tag?: string; limit: number }): DocSummary[] {
     return this.deps.store.listDocs(opts).map((d) => this.summary(d));
   }
 
@@ -235,9 +241,118 @@ export class DocumentsService {
     const c = this.deps.store.getChunk(id);
     if (!c) throw new CortexError('NOT_FOUND', 'This source passage no longer exists (the document was re-indexed). Ask again to refresh citations.');
     const detail = await this.get(c.docId);
-    const pageText = c.pageStart !== null ? (detail.pages?.find((p) => p.pageNumber === c.pageStart)?.text ?? null) : null;
+    let pageText: string | null = null;
+    let pageTextStart: number | null = null;
+    if (c.pageStart !== null) {
+      // Every page the chunk spans, as one contiguous slice of the joined page text.
+      const last = c.pageEnd ?? c.pageStart;
+      const spans = (this.deps.store.extracted(c.docId).pages ?? []).filter((p) => p.pageNumber >= (c.pageStart ?? 0) && p.pageNumber <= last);
+      const first = spans[0];
+      const end = spans[spans.length - 1];
+      if (first && end) {
+        pageText = detail.content.slice(first.start, end.end);
+        pageTextStart = first.start;
+      }
+    }
     const { seq: _seq, ...chunk } = c;
-    return { chunk, doc: this.summary(this.requireDoc(c.docId)), sourceText: detail.content, pageText };
+    return { chunk, doc: this.summary(this.requireDoc(c.docId)), sourceText: detail.content, pageText, pageTextStart };
+  }
+
+  /**
+   * Moves a document to the Recycle Bin and removes it from the index immediately (the watcher's
+   * unlink event then finds nothing left to do). Without an OS trash (CLI, tests) the file is moved
+   * into `<dataDir>/Trash` so it is never deleted outright.
+   */
+  async trash(id: string): Promise<void> {
+    const safePath = this.safePathFor(id);
+    if (this.deps.trashItem) await this.deps.trashItem(safePath);
+    else {
+      const dir = path.join(this.deps.dataDir, 'Trash');
+      await mkdir(dir, { recursive: true });
+      await rename(safePath, path.join(dir, `${this.now()}-${path.basename(safePath)}`));
+    }
+    this.deps.writer.removePath(safePath);
+  }
+
+  /**
+   * Renames a document in place (same folder, same extension) with an atomic rename. With
+   * `updateLinks`, every `[[wikilink]]` that targets the old file name is rewritten across the
+   * watched folders. Links are left alone when the old name is ambiguous (several files share it).
+   */
+  async rename(id: string, newName: string, updateLinks: boolean): Promise<RenameResult> {
+    const d = this.requireDoc(id);
+    const { path: oldPath } = this.deps.guard.check(d.path);
+    const trimmed = newName.trim();
+    const withoutExt = d.ext && trimmed.toLowerCase().endsWith(d.ext) ? trimmed.slice(0, -d.ext.length) : trimmed;
+    if (withoutExt.trim() === '') throw new CortexError('VALIDATION', 'The new name cannot be empty');
+    const base = safeFileName(withoutExt);
+    const target = path.join(path.dirname(oldPath), `${base}${d.ext}`);
+    if (target === oldPath) return { doc: this.summary(d), updatedFiles: 0, updatedLinks: 0, linksSkipped: null };
+    this.deps.guard.check(target);
+    const caseOnly = target.toLowerCase() === oldPath.toLowerCase();
+    if (!caseOnly && existsSync(target)) throw new CortexError('CONFLICT', `A file named "${path.basename(target)}" already exists in this folder`);
+
+    const oldKey = d.linkKey;
+    const ambiguous = this.deps.store.countDocsWithLinkKey(oldKey) > 1;
+    const sources = updateLinks && !ambiguous ? [...new Set(this.deps.store.backlinks(id).map((b) => b.sourceDocId))] : [];
+
+    await rename(oldPath, target);
+    this.deps.writer.removePath(oldPath);
+    const doc = await this.indexNow(target);
+
+    const isMarkdown = d.fileType === 'markdown';
+    const newLinkName = isMarkdown ? base : `${base}${d.ext}`;
+    let updatedFiles = 0;
+    let updatedLinks = 0;
+    for (const sourceId of sources) {
+      const src = this.deps.store.getDoc(sourceId);
+      if (!src || !EDITABLE.has(src.fileType)) continue;
+      const { path: srcPath } = this.deps.guard.check(src.path);
+      const before = await readFile(srcPath, 'utf8');
+      const { text, count } = renameWikilinks(before, oldKey, newLinkName);
+      if (count === 0) continue;
+      await writeFileAtomic(srcPath, text);
+      await this.indexNow(srcPath);
+      updatedFiles++;
+      updatedLinks += count;
+    }
+    const linksSkipped = updateLinks && ambiguous ? `Links were not updated because several files are named "${path.basename(oldPath)}"` : null;
+    return { doc, updatedFiles, updatedLinks, linksSkipped };
+  }
+
+  /**
+   * Resolves an image referenced by a note (`![alt](img/a.png)`, `![[a.png]]`) for the
+   * cortex-asset:// protocol: relative to the note, then to its folder root; images only; always
+   * inside an approved folder.
+   */
+  async resolveAsset(docId: string, src: string): Promise<{ path: string; mime: string }> {
+    const d = this.requireDoc(docId);
+    if (!isLocalImageRef(src)) throw new CortexError('VALIDATION', 'Not a local image reference');
+    let ref = src.trim().split(/[?#]/)[0] ?? '';
+    try {
+      ref = decodeURIComponent(ref);
+    } catch {
+      // keep the raw reference
+    }
+    const mime = IMAGE_MIME[path.extname(ref).toLowerCase()];
+    if (!mime) throw new CortexError('UNSUPPORTED_TYPE', 'Only image files can be embedded');
+    const { path: notePath, root } = this.deps.guard.check(d.path);
+    const candidates = path.isAbsolute(ref) ? [ref] : [path.resolve(path.dirname(notePath), ref), path.resolve(root.path, ref)];
+    let lastError: unknown = new CortexError('NOT_FOUND', 'Image not found');
+    for (const candidate of candidates) {
+      try {
+        const { path: safe } = this.deps.guard.check(candidate);
+        const st = await stat(safe);
+        if (!st.isFile()) continue;
+        if (st.size > MAX_ASSET_BYTES) throw new CortexError('VALIDATION', 'Image is larger than 50 MB');
+        return { path: safe, mime };
+      } catch (err) {
+        // An escape attempt is reported as such even if a later candidate is merely missing.
+        if (isCortexError(lastError) && lastError.code === 'PATH_OUTSIDE_ROOT') continue;
+        lastError = (err as NodeJS.ErrnoException).code === 'ENOENT' ? new CortexError('NOT_FOUND', 'Image not found') : err;
+      }
+    }
+    throw lastError;
   }
 
   /** Canonical, guarded path for shell operations (reveal / open). */

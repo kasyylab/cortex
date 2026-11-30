@@ -85,3 +85,19 @@ describe('log redaction', () => {
     expect(text).not.toContain('secret-value');
   });
 });
+
+describe('editor and chat settings', () => {
+  it('defaults to auto-save after 1.5 s and 2 chunks per document, and persists changes', async () => {
+    const dataDir = tempDir('data-');
+    const cortex = await openCortex({ dataDir });
+    expect(cortex.settings.toPublic().editor).toEqual({ autoSave: true, autoSaveDelayMs: 1500 });
+    expect(cortex.settings.toPublic().chat.maxChunksPerDoc).toBe(2);
+    const pub = await cortex.updateSettings({ editor: { autoSave: false }, chat: { maxChunksPerDoc: 3 } });
+    expect(pub.editor).toEqual({ autoSave: false, autoSaveDelayMs: 1500 });
+    await cortex.close();
+    const reopened = await openCortex({ dataDir });
+    expect(reopened.settings.toPublic().editor.autoSave).toBe(false);
+    expect(reopened.settings.toPublic().chat.maxChunksPerDoc).toBe(3);
+    await reopened.close();
+  });
+});

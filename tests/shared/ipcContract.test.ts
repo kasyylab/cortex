@@ -33,3 +33,23 @@ describe('IPC contract validation', () => {
     expect(parseRequest('settings.update', { shortcut: 'Control+Shift+Space', llm: { provider: 'ollama', ollamaBaseUrl: 'http://127.0.0.1:11434' } })).toBeTruthy();
   });
 });
+
+describe('IPC contract: notes, chat actions, clipboard', () => {
+  it('validates rename, trash, tag listing, regenerate, save-as-note, and clipboard payloads', () => {
+    expect(parseRequest('docs.rename', { id: 'a', newName: ' New ' })).toEqual({ id: 'a', newName: 'New', updateLinks: true });
+    expect(() => parseRequest('docs.rename', { id: 'a', newName: '   ' })).toThrow();
+    expect(() => parseRequest('docs.rename', { id: 'a', newName: 'x', path: '/etc' })).toThrow();
+    expect(parseRequest('docs.trash', { id: 'a' })).toEqual({ id: 'a' });
+    expect(parseRequest('docs.list', { tag: 'project-x' })).toEqual({ tag: 'project-x', limit: 500 });
+    expect(() => parseRequest('docs.list', { tag: '' })).toThrow();
+    expect(parseRequest('chat.regenerate', { messageId: 'm', strict: false })).toEqual({ messageId: 'm', strict: false });
+    expect(() => parseRequest('chat.saveAsNote', {})).toThrow();
+    expect(() => parseRequest('clipboard.writeText', { text: 'x'.repeat(2_000_001) })).toThrow();
+  });
+
+  it('bounds the new settings', () => {
+    expect(parseRequest('settings.update', { editor: { autoSave: false, autoSaveDelayMs: 2000 }, chat: { maxChunksPerDoc: 3 } })).toBeTruthy();
+    expect(() => parseRequest('settings.update', { editor: { autoSaveDelayMs: 10 } })).toThrow();
+    expect(() => parseRequest('settings.update', { chat: { maxChunksPerDoc: 0 } })).toThrow();
+  });
+});

@@ -1,9 +1,11 @@
-import type { Link, PhrasingContent, Root, Text } from 'mdast';
+import type { Image, Link, PhrasingContent, Root, Text } from 'mdast';
 import { visit, SKIP } from 'unist-util-visit';
 import { parseWikilinkInner } from '../../../../domain/markdown/links';
 
 export const WIKILINK_PREFIX = '#cortex-link:';
 export const CITATION_PREFIX = '#cortex-cite:';
+
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|ico|svg)$/i;
 
 const PATTERN = /!?\[\[([^[\]\n]+?)\]\]|\[(\d{1,3})\]/g;
 
@@ -25,6 +27,11 @@ export function remarkCortex(options: { citations?: boolean } = {}) {
         if (isCitation) {
           const link: Link = { type: 'link', url: `${CITATION_PREFIX}${m[2]}`, children: [{ type: 'text', value: m[2] ?? '' }] };
           parts.push(link);
+        } else if (m[0].startsWith('!') && IMAGE_EXT.test(parseWikilinkInner(m[1] ?? '').target)) {
+          // ![[diagram.png]] / ![[diagram.png|Caption]] embeds render as images.
+          const parsed = parseWikilinkInner(m[1] ?? '');
+          const image: Image = { type: 'image', url: parsed.target, alt: parsed.alias ?? parsed.target };
+          parts.push(image);
         } else {
           const parsed = parseWikilinkInner(m[1] ?? '');
           const label = parsed.alias ?? (parsed.heading && parsed.target ? `${parsed.target} › ${parsed.heading}` : parsed.target || parsed.heading || '');

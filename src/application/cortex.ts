@@ -6,7 +6,7 @@ import { detectOllama } from '../adapters/providers/ollama';
 import { ChatRepo } from '../adapters/sqlite/chatRepo';
 import { errorMessage } from '../domain/errors';
 import type { JobRecord } from '../adapters/sqlite/jobsRepo';
-import type { IndexStatus, JobDto, OllamaDetection, ProviderTestResult, PublicSettings, SettingsPatch } from '../shared/schemas';
+import type { DocSummary, IndexStatus, JobDto, OllamaDetection, ProviderTestResult, PublicSettings, SettingsPatch } from '../shared/schemas';
 import type { SafeFetchOptions } from '../adapters/web/safeFetch';
 import { ChatService } from './chat/chatService';
 import { DocumentsService } from './documents/documentsService';
@@ -40,6 +40,8 @@ export interface CortexOptions {
   mockTokenDelayMs?: number;
   /** Overrides for the web clipper's SSRF-safe fetch (tests point it at a local server). */
   fetchOptions?: SafeFetchOptions;
+  /** OS Recycle Bin (Electron shell.trashItem); without it, trashed files go to `<dataDir>/Trash`. */
+  trashItem?: (filePath: string) => Promise<void>;
   now?: () => number;
 }
 
@@ -53,6 +55,8 @@ export class Cortex {
   readonly store: Store;
   readonly jobs: JobsRepo;
   readonly vectors: VectorStore;
+  /** Document-level embeddings, held in memory for related notes and the graph. */
+  readonly docVectors: VectorStore;
   readonly settings: SettingsService;
   readonly guard: PathGuard;
   readonly writer: IndexWriter;
@@ -70,11 +74,12 @@ export class Cortex {
     this.db = Database.open(path.join(options.dataDir, 'cortex.db'));
     this.store = new Store(this.db);
     this.jobs = new JobsRepo(this.db);
-    this.vectors = new VectorStore(this.store);
+    this.vectors = new VectorStore(() => this.store.iterateChunkVectors());
+    this.docVectors = new VectorStore(() => this.store.iterateDocVectors());
     this.settings = new SettingsService(this.store, options.secretStore, options.secretBackend);
     this.guard = new PathGuard(() => this.store.listRoots());
     this.processor = options.processor ?? new InlineIngestProcessor();
-    this.writer = new IndexWriter(this.store, this.vectors, this.events, () => this.embeddingSignature(), options.now);
+    this.writer = new IndexWriter(this.store, this.vectors, this.docVectors, this.events, () => this.embeddingSignature(), options.now);
     const supports = (ext: string): boolean => defaultParsers.supports(ext);
     this.queue = new JobQueue({
       repo: this.jobs,
@@ -115,10 +120,11 @@ export class Cortex {
       llm: () => this.llm(),
       embeddingLabel: () => this.embeddingSignature(),
       topK: () => this.settings.get().search.chatTopK,
+      maxChunksPerDoc: () => this.settings.get().chat.maxChunksPerDoc,
       queryRewrite: () => this.settings.get().chat.queryRewrite,
       now: options.now,
     });
-    this.graph = new GraphService(this.store, () => this.settings.get().graph);
+    this.graph = new GraphService(this.store, this.docVectors, () => this.settings.get().graph);
     this.docs = new DocumentsService({
       store: this.store,
       guard: this.guard,
@@ -138,6 +144,7 @@ export class Cortex {
       inboxDir: this.inboxDir,
       dataDir: options.dataDir,
       fetchOptions: options.fetchOptions,
+      trashItem: options.trashItem,
       now: options.now,
     });
   }
@@ -176,6 +183,7 @@ export class Cortex {
     const signature = this.embeddingSignature();
     const stored = this.store.getMeta('embedding_signature');
     this.vectors.load();
+    this.docVectors.load();
     this.queue.start();
     mkdirSync(this.inboxDir, { recursive: true });
     if (!this.store.listRoots().some((r) => r.kind === 'inbox')) await this.roots.add(this.inboxDir, 'inbox', 'Inbox');
@@ -192,6 +200,7 @@ export class Cortex {
   async resetEmbeddings(): Promise<number> {
     this.store.clearVectors();
     this.vectors.clear();
+    this.docVectors.clear();
     this.store.setMeta('embedding_signature', this.embeddingSignature());
     return this.roots.rebuildAll();
   }
@@ -225,6 +234,12 @@ export class Cortex {
       },
       watcher: { roots: this.store.listRoots().length, active: this.watcher !== null },
     };
+  }
+
+  /** Saves an assistant answer as a Markdown note in the Inbox, with citations as [[wikilinks]]. */
+  async saveAnswerAsNote(messageId: string): Promise<DocSummary> {
+    const note = this.chat.answerAsNote(messageId);
+    return this.docs.create({ title: note.title, content: note.content });
   }
 
   /** Re-indexes every file (force), keeping the current embedding configuration. */

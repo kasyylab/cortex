@@ -113,3 +113,23 @@ export function frontmatterEnd(text: string): number {
   const m = /^\uFEFF?---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(text);
   return m ? m[0].length : 0;
 }
+
+/** GitHub-style heading slug: "Key Findings!" → "key-findings" (diacritics folded). */
+export function headingSlug(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Finds the heading a `[[Note#Heading]]` link points to: exact text (case/diacritic/whitespace
+ * insensitive) or slug form (`#key-findings`). Headings inside fenced code are ignored.
+ */
+export function findHeading(text: string, heading: string): Heading | null {
+  const wanted = headingSlug(heading);
+  if (!wanted) return null;
+  return findHeadings(text).find((h) => headingSlug(h.text) === wanted) ?? null;
+}

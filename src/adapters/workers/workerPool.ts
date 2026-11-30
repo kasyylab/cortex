@@ -22,8 +22,9 @@ interface Slot {
 }
 
 /**
- * Fixed-size worker_threads pool for parse → chunk → embed. A crashed worker fails its in-flight
- * task (the job queue retries it) and is replaced transparently.
+ * worker_threads pool for parse → chunk → embed. The size is read on every scheduling decision, so
+ * changing `queue.concurrency` in Settings grows the pool immediately and shrinks it as workers go
+ * idle. A crashed worker fails its in-flight task (the job queue retries it) and is replaced.
  */
 export class WorkerPoolProcessor implements IngestProcessor {
   private readonly slots: Slot[] = [];
@@ -33,10 +34,29 @@ export class WorkerPoolProcessor implements IngestProcessor {
 
   constructor(
     private readonly workerUrl: string | URL,
-    private readonly size: number,
+    size: number | (() => number),
     private readonly logger: Logger,
     private readonly workerOptions: WorkerOptions = {},
-  ) {}
+  ) {
+    this.size = typeof size === 'function' ? size : () => size;
+  }
+
+  private readonly size: () => number;
+
+  private maxSize(): number {
+    const n = Math.floor(this.size());
+    return Number.isFinite(n) && n >= 1 ? n : 1;
+  }
+
+  /** Live worker threads (busy or idle). */
+  get workerCount(): number {
+    return this.slots.length;
+  }
+
+  /** Tasks currently running in a worker. */
+  get activeTasks(): number {
+    return this.slots.filter((s) => s.task !== null).length;
+  }
 
   process(request: IngestRequest): Promise<IngestResult> {
     if (this.closed) return Promise.reject(new CortexError('INTERNAL', 'Worker pool is closed'));
@@ -78,9 +98,17 @@ export class WorkerPoolProcessor implements IngestProcessor {
   }
 
   private pump(): void {
+    const max = this.maxSize();
+    // Shrink: terminate idle workers above the current limit.
+    for (const idle of this.slots.filter((s) => s.task === null)) {
+      if (this.slots.length <= max) break;
+      this.slots.splice(this.slots.indexOf(idle), 1);
+      void idle.worker.terminate();
+    }
     while (this.queue.length > 0) {
+      if (this.activeTasks >= max) return;
       let slot = this.slots.find((s) => s.task === null);
-      if (!slot && this.slots.length < this.size) slot = this.spawn();
+      if (!slot && this.slots.length < max) slot = this.spawn();
       if (!slot) return;
       const task = this.queue.shift() as Task;
       slot.task = task;

@@ -84,3 +84,18 @@ Tasks are dependency-ordered. A slice is done only when `npm run typecheck`, `np
 - [x] 8.4 Playwright Electron E2E (sample vault → search → note → chat → citation → graph) — R11.6
 - [x] 8.5 README.md + ARCHITECTURE.md
 - [x] 8.6 electron-builder config (NSIS + portable + linux dir), icons, build verification — R1.3
+
+## Slice 9 — Hardening & UX polish
+
+- [x] 9.1 Quit on main-window close when close-to-tray is off or no tray exists (`windowLifecycle.ts`) — R12.1
+- [x] 9.2 Initial route for new main windows; load-aware `nav.navigate` delivery — R12.2
+- [x] 9.3 Dynamic worker-pool size from `queue.concurrency` (grow + idle shrink) — R12.3
+- [x] 9.4 Page-range text + offset for PDF chunks; offset-based passage split with clean fallback — R12.4
+- [x] 9.5 Tag chips → `/search?tag=`; tag browsing via `docs.list {tag}` — R12.5
+- [x] 9.6 `[[Note#Heading]]` scrolling (`findHeading`, editor `revealOffset`, preview heading lookup) — R12.6
+- [x] 9.7 `docs.trash`, `docs.rename` + `renameWikilinks`, rename/trash dialogs — R12.7
+- [x] 9.8 Auto-save, unmount flush, navigation guard with Save/Discard/Cancel — R12.8
+- [x] 9.9 In-memory document `VectorStore` maintained by `IndexWriter` — R12.9
+- [x] 9.10 `diversifyByDocument`, `chat.maxChunksPerDoc`, Copy / Regenerate / Save as note — R12.10
+- [x] 9.11 `cortex-asset://` protocol, `serveAsset`, preview images and `![[image]]` embeds, sample vault image — R12.11
+- [x] 9.12 Regression tests for every item (unit, property, integration, renderer, Electron E2E)
