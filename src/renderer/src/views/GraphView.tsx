@@ -1,4 +1,4 @@
-import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, type Simulation, type SimulationLinkDatum, type SimulationNodeDatum } from 'd3-force';
+import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type Simulation, type SimulationLinkDatum, type SimulationNodeDatum } from 'd3-force';
 import { FileText, Network, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GraphDataDto } from '../../../shared/schemas';
@@ -236,6 +236,9 @@ function GraphCanvas({ data, colorFor, search, highlightOrphans, selectedId, onS
       .force('charge', forceManyBody<GNode>().strength(-160))
       .force('link', forceLink<GNode, GLink>(links).id((n) => n.id).distance((l) => (l.kind === 'semantic' ? 110 : 70)).strength((l) => (l.kind === 'semantic' ? 0.15 * l.weight : 0.6)))
       .force('center', forceCenter(0, 0))
+      // Weak gravity keeps unlinked (orphan) notes on screen instead of drifting away.
+      .force('x', forceX<GNode>(0).strength(0.06))
+      .force('y', forceY<GNode>(0).strength(0.06))
       .force('collide', forceCollide<GNode>().radius((n) => radius(n) + 6))
       .on('tick', () => draw.current());
     simRef.current = sim;

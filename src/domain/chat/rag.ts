@@ -134,10 +134,15 @@ function sentences(text: string): string[] {
  */
 export function extractiveAnswer(question: string, contexts: readonly { index: number; title: string; text: string }[], strict: boolean): string {
   const terms = new Set(contentTerms(question));
+  const qTerms = contentTerms(question);
+  // Only long questions are checked for verbatim echoes; short ones naturally recur in answers.
+  const questionKey = qTerms.length >= 4 ? qTerms.join(' ') : '';
   const scored: { sentence: string; index: number; score: number; order: number }[] = [];
   let order = 0;
   for (const c of contexts) {
     for (const s of sentences(c.text)) {
+      // A sentence that merely quotes the question (e.g. an example prompt) is not evidence.
+      if (questionKey.length > 0 && contentTerms(s).join(' ').includes(questionKey)) continue;
       const sTerms = new Set(contentTerms(s));
       let score = 0;
       for (const t of terms) if (sTerms.has(t)) score += 1;

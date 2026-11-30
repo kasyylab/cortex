@@ -35,6 +35,8 @@ textarea,
   user-select: text;
 }
 
+/* Component classes live in the components layer so utilities (w-*, pl-*, …) can override them. */
+@layer components {
 .btn {
   @apply inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700;
 }
@@ -62,6 +64,7 @@ textarea,
 mark,
 .hit {
   @apply rounded-sm bg-amber-200 px-0.5 text-slate-900 dark:bg-amber-500/40 dark:text-amber-50;
+}
 }
 
 /* Markdown preview */

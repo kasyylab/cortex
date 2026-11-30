@@ -5,6 +5,7 @@ import { Empty, ErrorNote, FileTypeBadge, Snippet, Spinner } from '../components
 import { ScoreBreakdown } from '../components/ScoreBreakdown';
 import { errorText, invoke, useIpc } from '../lib/api';
 import { navigate, routes, type Route } from '../lib/router';
+import { useAppStore } from '../lib/store';
 
 type Mode = 'hybrid' | 'lexical' | 'vector';
 const TYPES = ['markdown', 'pdf', 'docx', 'code', 'text'] as const;
@@ -24,6 +25,8 @@ export function SearchView({ route }: { route: Route }) {
   const [res, setRes] = useState<SearchResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Re-run the query while indexing so results appear as documents are added.
+  const docsVersion = useAppStore((s) => s.docsVersion);
   const roots = useIpc('roots.list', undefined);
   const suggestions = useIpc('docs.suggest', undefined);
 
@@ -63,7 +66,7 @@ export function SearchView({ route }: { route: Route }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, mode, filters]);
+  }, [query, mode, filters, docsVersion]);
 
   const activeFilters = Object.keys(filters).length;
   return (

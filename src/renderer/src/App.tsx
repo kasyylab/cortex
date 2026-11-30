@@ -15,22 +15,34 @@ import { SearchView } from './views/SearchView';
 import { SettingsView } from './views/SettingsView';
 import { SpotlightView } from './views/SpotlightView';
 
-/** Keeps the `dark` class in sync with the OS / nativeTheme (which drives prefers-color-scheme). */
+/**
+ * Applies the theme: an explicit light/dark setting wins; "system" follows prefers-color-scheme
+ * (which Electron's nativeTheme keeps in sync with the OS).
+ */
 function useTheme(): void {
+  const source = useAppStore((s) => s.settings?.theme ?? 'system');
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = (): void => {
-      document.documentElement.classList.toggle('dark', mq.matches);
+      document.documentElement.classList.toggle('dark', source === 'dark' || (source === 'system' && mq.matches));
     };
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
-  }, []);
+  }, [source]);
 }
 
 export function App() {
   useTheme();
   const route = useRoute();
+  const setSettings = useAppStore((s) => s.setSettings);
+  useEvent('settings.changed', setSettings);
+  useEffect(() => {
+    // The spotlight window has no MainApp, so settings (theme) are loaded here for every window.
+    invoke('settings.get')
+      .then(setSettings)
+      .catch(() => undefined);
+  }, [setSettings]);
   if (route.path === '/spotlight') return <SpotlightView />;
   return <MainApp />;
 }
@@ -53,7 +65,6 @@ function MainApp() {
   }, [setInfo, setSettings, setProgress, toast]);
 
   useEvent('index.progress', setProgress);
-  useEvent('settings.changed', setSettings);
   useEvent('docs.changed', bumpDocs);
   useEvent('nav.navigate', (e) => navigate(e.route));
 
@@ -102,6 +113,10 @@ function MainApp() {
           onDone={() => {
             setOnboarding(false);
             if (info) setInfo({ ...info, firstRun: false });
+            // Paths such as the sample dataset change once the sample vault is loaded.
+            invoke('app.getInfo')
+              .then(setInfo)
+              .catch(() => undefined);
           }}
         />
         <Toasts />

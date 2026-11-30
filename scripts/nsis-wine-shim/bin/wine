@@ -1,0 +1,27 @@
+#!/usr/bin/env node
+/*
+ * Cross-build helper for the Windows NSIS installer on Linux/macOS without Wine.
+ *
+ * electron-builder builds the NSIS uninstaller by running a special "uninstaller generator" build of
+ * the installer (normally under Wine), which writes `<installer>__uninstaller.exe`. On macOS it
+ * instead extracts the uninstaller directly from that executable with its pure-JS UninstallerReader.
+ * This shim exposes the same extractor through the Wine toolset hook
+ * (ELECTRON_BUILDER_WINE_TOOLSET_DIR), so `npm run dist:win` works on any OS.
+ */
+'use strict';
+const path = require('node:path');
+
+const installer = process.argv[2];
+if (!installer || !installer.toLowerCase().endsWith('.exe')) {
+  console.error('nsis-wine-shim: only "wine <installer.exe>" (uninstaller extraction) is supported');
+  process.exit(2);
+}
+// Same naming rule as electron-builder's NsisTarget.computeScriptAndSignUninstaller.
+const uninstaller = path.join(path.dirname(installer), `${path.basename(installer, 'exe')}__uninstaller.exe`);
+const { UninstallerReader } = require(require.resolve('app-builder-lib/out/targets/nsis/nsisUtil', { paths: [process.cwd()] }));
+UninstallerReader.exec(installer, uninstaller)
+  .then(() => process.exit(0))
+  .catch((err) => {
+    console.error(`nsis-wine-shim: could not extract the uninstaller: ${err && err.message ? err.message : err}`);
+    process.exit(1);
+  });

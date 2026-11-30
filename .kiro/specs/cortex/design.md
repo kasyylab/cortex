@@ -10,6 +10,8 @@
 | IPC | One contract file (`src/shared/ipc/contract.ts`) with Zod request/response schemas; preload generated from it | One source of truth; validated at the trust boundary. |
 | Module format | `"type": "module"`; main + worker ESM; preload CJS (`index.cjs`) | Sandboxed preloads must be CommonJS; `pdfjs-dist` is ESM-only. |
 | Imports | Relative imports only | Works unchanged in electron-vite, vitest, and tsx. |
+| Secrets | Async `SecretStore` port over Electron's async `safeStorage`; decrypted keys cached in memory only | The sync safeStorage API is deprecated in Electron 45 and removed in 46. |
+| Windows cross-build | `scripts/nsis-wine-shim` exposes electron-builder's pure-JS `UninstallerReader` through the Wine toolset hook | Produces the NSIS installer on Linux/macOS without installing Wine. |
 
 ## 2. Architecture
 
@@ -87,8 +89,11 @@ Crash recovery: on start, `UPDATE jobs SET status='pending' WHERE status='runnin
 ### 2.3 Search flow
 
 1. `buildFtsQuery(input)` turns user text into a safe FTS5 expression: each term is double-quoted
-   (embedded quotes doubled), phrases stay phrases, `OR` and `-term`/`NOT term` are mapped, the last
-   bare term gets a prefix `*` in "as-you-type" mode. A query with only negations returns no lexical hits.
+   (embedded quotes doubled); bare words are OR-ed and ranked by BM25 (search-engine "match"
+   semantics, which measured far better on natural-language queries than implicit AND: lexical
+   Recall@10 28.9% → 100% on the sample benchmark); `AND` binds neighbours, phrases stay phrases,
+   `-term`/`NOT term` exclude, stopwords are dropped when other terms remain, and the last bare term
+   gets a prefix `*` in "as-you-type" mode. A query with only negations returns no lexical hits.
 2. Lexical: `SELECT … bm25(chunks_fts, 8.0, 4.0, 1.0) … snippet(…)` joined with filter SQL; top `L`.
 3. Vector: embed the query; allowed chunk set from the same filter SQL (only when filters are set);
    top `L` by dot product (vectors are normalized).
@@ -181,8 +186,13 @@ Notes:
 - Completed jobs older than 24 h are purged at startup; at most 500 are kept.
 - PRAGMAs: `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=ON`, `busy_timeout=5000`.
 - `meta.schema_version` drives migrations; `meta.embedding_signature` = `provider:model:dims`.
-- Document ID = first 24 hex chars of `sha256(canonicalPath)` (lower-cased on Windows).
-- Chunk ID = first 24 hex chars of `sha256(docKey | ordinal | charStart | charEnd | sha256(text))`.
+- Document ID = first 24 hex chars of `sha256(canonicalPath)` (lower-cased on Windows/macOS).
+- Chunk ID = 64-bit pure-TS hash (FNV-1a ‖ murmur3-style) of `docKey | ordinal | charStart | charEnd | hash(text)`,
+  so the domain chunker stays free of Node APIs.
+- Link key: Markdown files are addressed without extension (`[[Note]]`), other files by full name
+  (`[[rrf.ts]]`); aliases and a differing title are stored in `doc_aliases`.
+- Migration v2 adds `documents.extracted_text` and `documents.pages_json` (PDF page spans, DOCX
+  Markdown) so the Source Inspector shows exactly the text chunk offsets refer to.
 
 ## 4. IPC contract
 
@@ -206,7 +216,9 @@ unwraps into a resolved value or a thrown `CortexError`.
 | `docs.suggest` | – | `{titles: {title, aliases}[], tags: string[]}` |
 | `docs.reveal` / `docs.openExternal` | `{id}` | void |
 | `docs.importPaths` | `{paths: string[]}` | `{opened: DocSummary[], imported: DocSummary[], rejected: string[]}` |
-| `docs.findByPath` | `{path}` | `DocSummary \| null` |
+| `docs.pickAndImport` | – | `ImportResult` (native multi-file picker) |
+| `docs.resolveLink` | `{target}` | `DocSummary \| null` |
+| `capture.quick` | `{text, title?}` | `DocSummary` (Inbox note) |
 | `chunks.get` | `{id}` | chunk + doc + neighbours for the inspector |
 | `search.query` | `{query, mode, filters, limit, weights?}` | `SearchResponse` |
 | `chat.list` / `chat.get` / `chat.create` / `chat.delete` / `chat.setScope` | … | conversations |
@@ -236,8 +248,9 @@ interface LlmClient { readonly label: string;
   stream(req: { messages: ChatTurn[]; signal: AbortSignal }): AsyncIterable<string>; }
 ```
 
-- Mock embedder: folds diacritics, lower-cases, tokenizes; FNV-1a hashes words (weight 1) and
-  character trigrams (weight 0.5) into 256 buckets with sign hashing; L2-normalizes.
+- Mock embedder: folds diacritics, lower-cases, drops stopwords; binary features for words (1.0),
+  5-letter stems (0.6), and character trigrams (0.15), signed feature hashing into 512 buckets;
+  L2-normalizes.
 - Mock LLM: reads the numbered context from the prompt, scores sentences by query-term overlap, emits
   up to three sentences with `[n]` citations, streamed in word-sized tokens; without overlap it emits the
   insufficient-evidence sentence. In non-strict mode it prefixes a general-knowledge disclaimer.

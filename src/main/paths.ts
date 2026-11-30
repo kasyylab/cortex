@@ -4,7 +4,8 @@ import path from 'node:path';
 
 /** Bundled resources live next to app.asar when packaged (extraResources), or in the repo in dev. */
 export function resourcePath(...parts: string[]): string {
-  const base = app.isPackaged ? process.resourcesPath : app.getAppPath();
+  // Unpackaged, the bundle lives in <repo>/out/main, so the repo root is two levels up.
+  const base = app.isPackaged ? process.resourcesPath : path.resolve(import.meta.dirname, '..', '..');
   return path.join(base, ...parts);
 }
 
@@ -13,12 +14,12 @@ export function sampleVaultSource(): string {
 }
 
 export function iconPath(): string {
-  const candidates = [resourcePath('resources', 'icon.png'), resourcePath('icon.png'), path.join(app.getAppPath(), 'resources', 'icon.png')];
+  const candidates = [resourcePath('resources', 'icon.png'), resourcePath('icon.png')];
   return candidates.find((p) => existsSync(p)) ?? (candidates[0] as string);
 }
 
 export function trayIconPath(): string {
-  const candidates = [resourcePath('resources', 'tray.png'), path.join(app.getAppPath(), 'resources', 'tray.png')];
+  const candidates = [resourcePath('resources', 'tray.png')];
   return candidates.find((p) => existsSync(p)) ?? iconPath();
 }
 

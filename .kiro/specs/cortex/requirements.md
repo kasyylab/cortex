@@ -87,7 +87,7 @@ Requirements use EARS phrasing ("WHEN … THE SYSTEM SHALL …"). Each has an ID
 ## 4. Hybrid search
 
 - **R4.1** Lexical search SHALL use SQLite FTS5 BM25 with column weights (title, heading, body),
-  support quoted phrases, `OR`, `-term`/`NOT term`, implicit AND, prefix search, diacritic-insensitive
+  support quoted phrases, `AND`, `OR`, `-term`/`NOT term`, BM25-ranked OR of bare words, prefix search, diacritic-insensitive
   matching (Romanian `ăâîșț`, incl. comma-below `ș ț`), and highlighted snippets. User input SHALL be
   sanitized so it can never produce an FTS5 syntax error.
 - **R4.2** Vector search SHALL use cosine similarity over L2-normalized `Float32Array` embeddings
@@ -156,7 +156,7 @@ Requirements use EARS phrasing ("WHEN … THE SYSTEM SHALL …"). Each has an ID
   server and installed models, streaming chat.
 - **R9.2** OpenAI-compatible: base URL, API key, models; works with OpenAI, OpenRouter, Gemini
   OpenAI-compat, Groq, LM Studio; streaming SSE chat.
-- **R9.3** Mock: deterministic hashed bag-of-words + character-trigram embeddings (256-d) and a
+- **R9.3** Mock: deterministic hashed word / stem / character-trigram embeddings (512-d) and a
   deterministic extractive LLM that cites sources; default on first run.
 - **R9.4** WHEN the embedding signature (provider, model, dimensions) changes THE SYSTEM SHALL clear
   vectors and re-embed all documents.

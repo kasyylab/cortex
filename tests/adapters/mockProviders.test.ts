@@ -59,6 +59,17 @@ describe('MockLlm', () => {
     expect(answer.trim()).toBe(INSUFFICIENT_EVIDENCE);
   });
 
+  it('does not treat a sentence that merely quotes a long question as evidence', async () => {
+    const llm = new MockLlm(0);
+    const quoting: ContextChunk[] = [
+      { index: 1, chunkId: 'q', docId: 'r', title: 'README', headingPath: 'README', pageStart: null, text: 'Try asking the chat: "how does spaced repetition fight forgetting" and click a citation.' },
+      { ...(contexts[0] as ContextChunk), index: 2 },
+    ];
+    const answer = await collect(llm.stream({ messages: buildRagMessages({ history: [], question: 'How does spaced repetition fight forgetting?', contexts: quoting, strict: true }), signal: new AbortController().signal }));
+    expect(answer).toContain('[2]');
+    expect(answer).not.toContain('[1]');
+  });
+
   it('stops streaming when aborted', async () => {
     const llm = new MockLlm(5);
     const controller = new AbortController();

@@ -19,7 +19,7 @@
     "generate:pdf": "tsx scripts/generate-sample-pdf.ts",
     "generate:icons": "tsx scripts/generate-icons.ts",
     "verify": "npm run typecheck && npm run lint && npm test",
-    "dist:win": "npm run build && electron-builder --win nsis portable --x64",
+    "dist:win": "npm run build && node scripts/dist-win.mjs",
     "dist:linux": "npm run build && electron-builder --linux dir",
     "dist:mac": "npm run build && electron-builder --mac"
   },
