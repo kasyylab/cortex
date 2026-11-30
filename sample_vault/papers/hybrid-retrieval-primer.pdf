@@ -1,0 +1,119 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Length 737 >>
+stream
+BT
+/F1 11 Tf
+15 TL
+72 740 Td
+(A Practical Primer on Hybrid Retrieval) Tj T*
+T*
+(Abstract. Retrieval systems for personal knowledge bases must find both exact matches,) Tj T*
+(such as product codes and names, and passages that are related in meaning. This primer) Tj T*
+(compares lexical retrieval with BM25, dense retrieval with vector embeddings, and rank) Tj T*
+(fusion, and it explains how to evaluate them.) Tj T*
+T*
+(Section 1. Lexical retrieval with BM25. BM25 ranks documents using term frequency) Tj T*
+(saturation, inverse document frequency, and length normalization with parameters k1 and) Tj T*
+(b. Typical values are k1 = 1.2 and b = 0.75. Inverted indexes make BM25 fast, and it) Tj T*
+(requires no training data.) Tj T*
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 608 >>
+stream
+BT
+/F1 11 Tf
+15 TL
+72 740 Td
+(Section 2. Dense retrieval with embeddings. A bi-encoder maps queries and passages to) Tj T*
+(vectors. Relevance is the cosine similarity between the query vector and each passage) Tj T*
+(vector. Dense retrieval handles synonyms and paraphrases, but it can miss rare) Tj T*
+(identifiers that never appeared during training.) Tj T*
+T*
+(Normalizing all vectors to unit length lets the system use a plain dot product. For) Tj T*
+(collections below one million passages, exact brute-force search over a contiguous float) Tj T*
+(array is simple and fast enough on a laptop.) Tj T*
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 519 >>
+stream
+BT
+/F1 11 Tf
+15 TL
+72 740 Td
+(Section 3. Rank fusion. Reciprocal rank fusion combines ranked lists without calibrating) Tj T*
+(scores: each list contributes weight divided by \(k + rank\), with k = 60 as a robust) Tj T*
+(default. In our experiments hybrid fusion improved recall at ten by eleven points over) Tj T*
+(BM25 alone and by seven points over dense retrieval alone.) Tj T*
+T*
+(Weighted fusion lets users favour exact matching or semantic matching. Ties are broken) Tj T*
+(by the best individual rank.) Tj T*
+ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 8 0 R >>
+endobj
+10 0 obj
+<< /Length 561 >>
+stream
+BT
+/F1 11 Tf
+15 TL
+72 740 Td
+(Section 4. Evaluation. Recall at k measures the fraction of relevant documents found in) Tj T*
+(the top k results. Mean reciprocal rank rewards placing the first relevant document) Tj T*
+(early. Normalized discounted cumulative gain at ten discounts relevant results) Tj T*
+(logarithmically by position and normalizes by the ideal ordering.) Tj T*
+T*
+(A small benchmark of twenty to fifty queries with expected documents is enough to catch) Tj T*
+(regressions when changing chunk size, embedding model, or fusion weights.) Tj T*
+ET
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 10 0 R >>
+endobj
+12 0 obj
+<< /Title (A Practical Primer on Hybrid Retrieval) /Author (Cortex Sample Vault) /Producer (Cortex minimalPdf) >>
+endobj
+xref
+0 13
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000140 00000 n 
+0000000237 00000 n 
+0000001025 00000 n 
+0000001151 00000 n 
+0000001810 00000 n 
+0000001936 00000 n 
+0000002506 00000 n 
+0000002632 00000 n 
+0000003245 00000 n 
+0000003373 00000 n 
+trailer
+<< /Size 13 /Root 1 0 R /Info 12 0 R /ID [<9936c196d3ea7e7b0ecc74da22b448a4> <9936c196d3ea7e7b0ecc74da22b448a4>] >>
+startxref
+3503
+%%EOF

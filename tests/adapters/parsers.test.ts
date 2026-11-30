@@ -120,7 +120,7 @@ describe('DOCX parser (mammoth)', () => {
     expect(doc.text).toContain('# Quarterly Review');
     expect(doc.text).toContain('## Risks');
     const chunks = chunkDocument(doc, 'docx', DEFAULT_CHUNKING);
-    expect(chunks.find((c) => c.text.includes('Supply chain'))?.headingPath).toBe('Quarterly Review > Quarterly Review > Risks');
+    expect(chunks.find((c) => c.text.includes('Supply chain'))?.headingPath).toBe('Quarterly Review > Risks');
   });
 
   it('fails cleanly on a corrupted DOCX', async () => {

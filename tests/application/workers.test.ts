@@ -28,7 +28,7 @@ describe('worker thread pool', () => {
       if (md.status === 'indexed' && pdf.status === 'indexed') {
         expect(md.parsed.links[0]?.target).toBe('B');
         expect(md.chunks[0]?.embedding).toBeInstanceOf(Float32Array);
-        expect(md.chunks[0]?.embedding?.length).toBe(256);
+        expect(md.chunks[0]?.embedding?.length).toBe(512);
         expect(pdf.chunks.map((c) => c.pageStart)).toEqual([1, 2]);
       }
       const bad = await pool.process(request(path.join(dir, 'missing.md')));

@@ -1,0 +1,19 @@
+{"query": "who invented the slip box note-taking method", "expectedDocs": ["notes/Zettelkasten.md"]}
+{"query": "Ebbinghaus memory decay over time", "expectedDocs": ["notes/Forgetting Curve.md"]}
+{"query": "SM-2 algorithm review intervals ease factor", "expectedDocs": ["notes/Spaced Repetition.md"]}
+{"query": "explain a concept in simple words to find gaps in understanding", "expectedDocs": ["notes/Feynman Technique.md"]}
+{"query": "Cal Newport distraction-free concentration", "expectedDocs": ["notes/Deep Work.md"]}
+{"query": "25 minute work interval tomato timer", "expectedDocs": ["notes/Pomodoro Technique.md"]}
+{"query": "combine rankings with k = 60", "expectedDocs": ["notes/Reciprocal Rank Fusion.md", "code/rrf.ts", "papers/hybrid-retrieval-primer.pdf"]}
+{"query": "BM25 plus dense vectors", "expectedDocs": ["notes/Hybrid Search.md", "papers/hybrid-retrieval-primer.pdf"]}
+{"query": "cosine similarity of normalized vectors", "expectedDocs": ["notes/Vector Embeddings.md", "code/cosine.py"]}
+{"query": "retrieve passages then generate an answer with citations", "expectedDocs": ["notes/Retrieval Augmented Generation.md"]}
+{"query": "store state changes as an append-only log of events", "expectedDocs": ["notes/Event Sourcing.md"]}
+{"query": "separate read model from write model", "expectedDocs": ["notes/CQRS.md"]}
+{"query": "castelul bran si cetatea rasnov", "expectedDocs": ["notes/Călătorie în Transilvania.md"]}
+{"query": "sarmale cu mamaliga", "expectedDocs": ["notes/Rețete Românești.md", "notes/Călătorie în Transilvania.md"]}
+{"query": "one idea per note", "expectedDocs": ["notes/Atomic Notes.md", "notes/Zettelkasten.md"]}
+{"query": "Andy Matuschak concept-oriented notes", "expectedDocs": ["notes/Evergreen Notes.md"]}
+{"query": "NDCG and mean reciprocal rank evaluation", "expectedDocs": ["papers/hybrid-retrieval-primer.pdf"]}
+{"query": "FTS5 bm25 snippet diacritics", "expectedDocs": ["code/queries.sql"]}
+{"query": "what went well this week deep work mornings", "expectedDocs": ["journal/Weekly Review 2026-W10.md"]}

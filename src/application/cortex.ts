@@ -5,8 +5,10 @@ import { createEmbedder } from '../adapters/providers/factory';
 import { Database } from '../adapters/sqlite/database';
 import { JobsRepo } from '../adapters/sqlite/jobsRepo';
 import { Store } from '../adapters/sqlite/store';
-import type { FileWatcher, IngestProcessor, Logger, SecretStore, WatchEvent } from '../ports';
+import type { Embedder, FileWatcher, IngestProcessor, Logger, SecretStore, WatchEvent } from '../ports';
+import { EvalService } from './eval/evalService';
 import { EventBus } from './events';
+import { SearchService } from './search/searchService';
 import { IndexWriter } from './ingest/indexWriter';
 import { JobQueue, type QueueConfig } from './ingest/jobQueue';
 import { InlineIngestProcessor } from './ingest/processors';
@@ -84,7 +86,33 @@ export class Cortex {
     this.watcher = options.watcherFactory ? options.watcherFactory((e) => this.roots.handleWatchEvent(e), supports) : null;
     this.roots = new RootsService({ store: this.store, queue: this.queue, writer: this.writer, watcher: this.watcher, supports, events: this.events, logger: this.logger, now: options.now });
     this.inboxDir = path.join(options.dataDir, 'Inbox');
+    this.search = new SearchService({
+      store: this.store,
+      vectors: this.vectors,
+      embedder: () => this.embedder(),
+      weights: () => this.settings.get().rrf,
+      candidatePool: () => this.settings.get().search.candidatePool,
+      logger: this.logger,
+    });
+    this.evals = new EvalService(this.search, this.store, () => this.embeddingSignature());
   }
+
+  readonly search: SearchService;
+  readonly evals: EvalService;
+  private cachedEmbedder: Embedder | null = null;
+
+  /** Query-time embedder for the current settings (cached until the configuration changes). */
+  embedder(): Embedder {
+    const config = this.settings.embeddingConfig();
+    const key = JSON.stringify(config);
+    if (!this.cachedEmbedder || this.cachedEmbedderKey !== key) {
+      this.cachedEmbedder = createEmbedder(config);
+      this.cachedEmbedderKey = key;
+    }
+    return this.cachedEmbedder;
+  }
+
+  private cachedEmbedderKey = '';
 
   /** Opens the database, loads vectors, recovers the queue, and starts watching all roots. */
   static async open(options: CortexOptions): Promise<Cortex> {
@@ -106,7 +134,7 @@ export class Cortex {
   }
 
   embeddingSignature(): string {
-    return createEmbedder(this.settings.embeddingConfig()).signature;
+    return this.embedder().signature;
   }
 
   /** Clears vectors and re-indexes everything (embedding model or chunking changed). */

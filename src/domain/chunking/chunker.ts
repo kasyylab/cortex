@@ -1,5 +1,5 @@
 import { findFences, findHeadings, scanLines, type Range } from '../markdown/structure';
-import { hash64Hex } from '../text';
+import { hash64Hex, normalizeKey } from '../text';
 import type { ChunkDraft, ChunkingOptions, PdfPage } from '../types';
 
 /**
@@ -170,7 +170,10 @@ export function chunkMarkdown(text: string, opts: { docKey: string; title: strin
   const headings = findHeadings(text, lines, fences);
   const pieces: Piece[] = [];
   const stack: { level: number; text: string }[] = [];
-  const breadcrumb = (): string => [opts.title, ...stack.map((h) => h.text)].filter((s) => s.length > 0).join(' > ');
+  const titleKey = normalizeKey(opts.title);
+  // A top-level heading that repeats the document title is not repeated in the breadcrumb.
+  const breadcrumb = (): string =>
+    [opts.title, ...stack.filter((h, i) => !(i === 0 && normalizeKey(h.text) === titleKey)).map((h) => h.text)].filter((s) => s.length > 0).join(' > ');
 
   const emitSection = (start: number, end: number): void => {
     const path = breadcrumb();

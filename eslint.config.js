@@ -7,7 +7,7 @@ const outerLayers = ['**/adapters/**', '**/application/**', '**/main/**', '**/pr
 
 export default tseslint.config(
   {
-    ignores: ['out/**', 'dist/**', 'node_modules/**', 'test-results/**', 'playwright-report/**', '.probe/**'],
+    ignores: ['out/**', 'dist/**', 'node_modules/**', 'test-results/**', 'playwright-report/**', 'sample_vault/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
