@@ -68,6 +68,15 @@ export function hash64Hex(input: string): string {
   return a + b;
 }
 
+/**
+ * Key used to resolve links to a file: Markdown notes are addressed by name without extension
+ * (`[[Note]]`), every other file by its full name (`[[diagram.pdf]]`, `[[rrf.ts]]`).
+ */
+export function linkKeyForFileName(fileName: string): string {
+  const base = fileName.split(/[\\/]/).pop() ?? fileName;
+  return normalizeKey(/\.(md|markdown)$/i.test(base) ? base.replace(/\.(md|markdown)$/i, '') : base);
+}
+
 /** Title from a file name: strips extension and directories. */
 export function titleFromFileName(fileName: string): string {
   const base = fileName.split(/[\\/]/).pop() ?? fileName;

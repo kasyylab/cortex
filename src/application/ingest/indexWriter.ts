@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { countWords, normalizeKey, normalizeTag, titleFromFileName } from '../../domain/text';
+import { countWords, linkKeyForFileName, normalizeKey, normalizeTag } from '../../domain/text';
 import type { Root } from '../../domain/types';
 import type { IngestResult } from '../../ports';
 import type { DocRecord, Store } from '../../adapters/sqlite/store';
@@ -33,11 +33,12 @@ export class IndexWriter {
     const p = result.parsed;
     const fileName = path.basename(result.path);
     const relPath = path.relative(root.path, result.path).split(path.sep).join('/');
-    const fileKey = titleFromFileName(fileName);
+    const linkKey = linkKeyForFileName(fileName);
     const aliasSet = new Map<string, string>();
-    for (const a of [...p.aliases, p.title]) {
+    // Frontmatter aliases and a title that differs from the file name also resolve [[links]].
+    for (const a of [...p.aliases, ...(p.fileType === 'markdown' || p.fileType === 'docx' ? [p.title] : [])]) {
       const key = normalizeKey(a);
-      if (key && key !== normalizeKey(fileKey)) aliasSet.set(key, a);
+      if (key && key !== linkKey) aliasSet.set(key, a);
     }
     const signatureOk = result.embeddingSignature === this.currentSignature();
     const doc: DocRecord = {
@@ -46,7 +47,7 @@ export class IndexWriter {
       path: result.path,
       relPath,
       title: p.title,
-      linkKey: normalizeKey(fileKey),
+      linkKey,
       fileType: p.fileType,
       ext: path.extname(fileName).toLowerCase(),
       size: result.size,

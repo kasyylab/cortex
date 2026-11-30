@@ -1,4 +1,4 @@
-import { normalizeKey, normalizeTag, titleFromFileName } from '../text';
+import { linkKeyForFileName, normalizeTag } from '../text';
 import type { ExtractedLink } from '../types';
 import { maskCode } from './structure';
 
@@ -48,11 +48,11 @@ export function extractLinks(text: string): ExtractedLink[] {
   for (const m of masked.matchAll(WIKILINK)) {
     const parsed = parseWikilinkInner(text.slice(m.index + m[0].indexOf('[[') + 2, m.index + m[0].length - 2));
     if (!parsed.target) continue; // [[#Heading]] refers to the same note.
-    const target = parsed.target.replace(/\.md$/i, '');
+    const target = parsed.target;
     links.push({
       kind: 'wikilink',
       target,
-      targetKey: normalizeKey(titleFromFileName(target)),
+      targetKey: linkKeyForFileName(target),
       heading: parsed.heading,
       alias: parsed.alias,
       position: m.index,
@@ -69,7 +69,7 @@ export function extractLinks(text: string): ExtractedLink[] {
     links.push({
       kind: 'markdown',
       target: decoded,
-      targetKey: normalizeKey(titleFromFileName(decoded)),
+      targetKey: linkKeyForFileName(decoded),
       heading: fragment ? safeDecode(fragment).replace(/-/g, ' ') : null,
       alias: label || null,
       position: m.index,

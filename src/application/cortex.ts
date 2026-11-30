@@ -7,6 +7,7 @@ import { ChatRepo } from '../adapters/sqlite/chatRepo';
 import { errorMessage } from '../domain/errors';
 import type { OllamaDetection, ProviderTestResult, PublicSettings, SettingsPatch } from '../shared/schemas';
 import { ChatService } from './chat/chatService';
+import { GraphService } from './graph/graphService';
 import { Database } from '../adapters/sqlite/database';
 import { JobsRepo } from '../adapters/sqlite/jobsRepo';
 import { Store } from '../adapters/sqlite/store';
@@ -112,9 +113,11 @@ export class Cortex {
       queryRewrite: () => this.settings.get().chat.queryRewrite,
       now: options.now,
     });
+    this.graph = new GraphService(this.store, () => this.settings.get().graph);
   }
 
   readonly chat: ChatService;
+  readonly graph: GraphService;
 
   readonly search: SearchService;
   readonly evals: EvalService;
